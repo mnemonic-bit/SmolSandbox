@@ -248,8 +248,8 @@ fn check_selection(operation: &str, mut approve: impl FnMut(Command) -> Output) 
     let repo_named = repo_config.join("named.smlbx");
     let home_only = home_config.join("home-only.smlbx");
     let env_path = fixture.invocation.join("named.smlbx");
-    let relative = fixture.invocation.join("config/local file.smlbx");
-    let other_relative = workspace.join("config/local file.smlbx");
+    let relative = fixture.invocation.join("config").join("local file.smlbx");
+    let other_relative = workspace.join("config").join("local file.smlbx");
     let choices = [
         &home_default,
         &repo_default,
@@ -268,13 +268,28 @@ fn check_selection(operation: &str, mut approve: impl FnMut(Command) -> Output) 
         }
         command
     };
+    let selection_prefix = if operation == "reset-config" {
+        "Reset "
+    } else {
+        "Updating "
+    };
     let mut verify = |command, selected: &Path| {
         for candidate in choices {
             write_definition(candidate, HISTORICAL);
         }
         let result = approve(command);
         assert_ok(&result);
-        assert!(stdout(&result).contains(selected.to_str().unwrap()));
+        let report = stdout(&result);
+        let reported_path = report.lines().find_map(|line| {
+            line.strip_prefix(selection_prefix)?
+                .strip_suffix(" to the shipped codex template.")
+                .map(Path::new)
+        });
+        assert_eq!(
+            reported_path,
+            Some(selected),
+            "Expected selected path {selected:?} in command output {report:?}"
+        );
         for candidate in choices {
             let expected = if candidate == selected {
                 CURRENT
@@ -305,11 +320,11 @@ fn check_selection(operation: &str, mut approve: impl FnMut(Command) -> Output) 
         .args(["--smolfile", "home-only.smlbx"])
         .arg(&workspace);
     verify(named_home, &home_only);
-    let mut env_relative = command();
-    env_relative
-        .env("BASE_SMOLFILE", "named.smlbx")
-        .arg(&workspace);
-    verify(env_relative, &env_path);
+    for value in ["named.smlbx", "./named.smlbx"] {
+        let mut env_relative = command();
+        env_relative.env("BASE_SMOLFILE", value).arg(&workspace);
+        verify(env_relative, &env_path);
+    }
     let mut explicit_relative = command();
     explicit_relative
         .env("BASE_SMOLFILE", "named.smlbx")

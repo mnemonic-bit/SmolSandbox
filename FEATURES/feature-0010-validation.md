@@ -1177,3 +1177,17 @@ reported backup-path assertion under the same simulation.
 
 Native macOS verification of the correction, diagnosis of the two Windows
 test-adapter failures, and real SmolVM guest checks remain pending.
+
+## Feature 0023 Windows selection follow-up: 2026-11-26
+
+Version `0.17.2` compares the reported and expected configuration paths as
+paths in the selection test. The original string assertion rejected an
+equivalent path in a Linux reproduction. The corrected test passed.
+All seven independent Rust checks and the Windows x86-64 cross-check
+exited 0 on Linux x86-64 with Rust and Cargo `1.100.0`. The tested
+working tree was `af1e3f1b996cbe1b2752a91d76e10707e30be91b`, based on
+`51f8eea4c01866f8a277855bca901f757657d228`.
+[Feature 0023 validation](feature-0023-validation.md#windows-selection-assertion-follow-up-for-0172).
+
+Native macOS and Windows verification and real SmolVM guest checks remain
+pending for this correction.

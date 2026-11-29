@@ -101,3 +101,42 @@ same Git tree.
 
 The corrected test awaits a native macOS rerun. Native Windows results
 and real SmolVM guest results for `0.17.1` remain pending.
+
+## Windows selection assertion follow-up for 0.17.2
+
+The supplied Windows test-adapter log shows
+`update_uses_start_selection_precedence` failing at its stdout assertion
+after the command exited successfully. The test compared path strings.
+The repository default joins `.smolsandbox/default.smlbx` in one call
+while the fixture joins the directory and filename separately. Windows can
+print the selected path with a mix of forward slashes and backslashes.
+[Rust Windows path separators](https://github.com/rust-lang/rust/blob/1.100.0/library/std/src/sys/path/windows.rs#L11).
+
+The shared update and reset selection test now extracts the displayed
+path and compares it as a Rust `Path`. It still checks the bytes of every
+candidate definition. The test covers both spellings of an invocation
+relative `BASE_SMOLFILE` and builds the expected explicit path from native
+components.
+
+On Linux x86-64, adding `./` to the invocation-relative selection
+reproduced the false failure with the original assertion. The focused
+test exited 101 before the correction and 0 after it.
+
+Validation ran on Debian 12 Linux x86-64 with Rust and Cargo `1.100.0`
+against working tree `af1e3f1b996cbe1b2752a91d76e10707e30be91b`, based on
+`51f8eea4c01866f8a277855bca901f757657d228`. Both Cargo package entries
+are `0.17.2`.
+
+| Command | Result | Evidence |
+| --- | --- | --- |
+| `cargo fmt --all -- --check` | passed | Exit 0 |
+| `cargo clippy --locked --all-targets -- -D warnings` | passed | Exit 0 |
+| `cargo clippy --locked --features test-adapter --all-targets -- -D warnings` | passed | Exit 0 |
+| `cargo test --locked --all-targets` | passed | Exit 0 |
+| `cargo test --locked --features test-adapter --all-targets` | passed | Exit 0 |
+| `cargo build --locked --release --bin smolsbx` | passed | Exit 0. The executable reports `smolsbx 0.17.2`. |
+| `cargo run --locked --example check_baseline_independence` | passed | Exit 0. Eleven compiled test executables per feature configuration ran with an empty `PATH`. |
+| `cargo check --locked --features test-adapter --all-targets --target x86_64-pc-windows-msvc` | passed | Exit 0 from Linux |
+
+Native Windows and macOS verification and real SmolVM guest checks for
+`0.17.2` remain pending.
