@@ -393,7 +393,7 @@ mod terminal {
         let (mut terminal, slave) = open_terminal();
         let mut child = command
             .stdin(Stdio::from(slave.try_clone().unwrap()))
-            .stdout(Stdio::from(slave))
+            .stdout(Stdio::from(slave.try_clone().unwrap()))
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();
@@ -418,11 +418,17 @@ mod terminal {
         }
         terminal.write_all(answer).unwrap();
         let mut output = child.wait_with_output().unwrap();
+        // macOS can discard unread output when the last slave descriptor closes.
+        let fd = terminal.as_raw_fd();
+        let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
+        assert_ne!(flags, -1, "F_GETFL failed: {}", io::Error::last_os_error());
+        let status = unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) };
+        assert_eq!(status, 0, "F_SETFL failed: {}", io::Error::last_os_error());
         let result = terminal.read_to_end(&mut shown);
-        // Linux reports EIO after the last slave terminal descriptor closes.
         if let Err(error) = result {
-            assert_eq!(error.raw_os_error(), Some(libc::EIO));
+            assert_eq!(error.kind(), io::ErrorKind::WouldBlock);
         }
+        drop(slave);
         output.stdout = shown;
         output
     }
@@ -470,7 +476,11 @@ mod terminal {
             assert_eq!(backups.len(), 1);
             assert_eq!(fs::read(backups[0]).unwrap(), original);
             let report = stdout(&result);
-            assert!(report.contains(backups[0].to_str().unwrap()));
+            assert!(
+                report.contains(backups[0].to_str().unwrap()),
+                "Expected backup path {:?} in terminal output {report:?}",
+                backups[0]
+            );
             assert!(report.contains("new base"));
             assert!(report.contains("stale"));
             assert_eq!(fs::read(&selected).unwrap(), target);
