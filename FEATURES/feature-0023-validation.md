@@ -58,3 +58,85 @@ Native Linux ARM64, macOS ARM64, and Windows x86-64 and ARM64 execution
 were not run. Native PowerShell invocation and interactive Windows reset
 remain pending. Real SmolVM guest provisioning and stale-machine recovery
 were not run because SmolVM and `/dev/kvm` were unavailable on the test host.
+
+## CI follow-up for 0.17.1
+
+The `develop` workflow for merge commit
+`d1607e019080d237220f49cf2c5e09dd47ed4180` passed on both Linux runners.
+The macOS job failed in the default configuration adoption test at the
+backup-path assertion. Both Windows jobs failed in the test-adapter step.
+GitHub returned HTTP 403 for the Windows job logs, so the causes of those
+failures remain undetermined. [Workflow run](https://github.com/mnemonic-bit/SmolSandbox/actions/runs/46255716628).
+
+The terminal test previously waited for the reset process to exit before
+draining its remaining output. Process exit closed the last slave
+descriptor, and macOS can discard unread terminal output at close. The
+fixture now keeps a slave descriptor open until it drains the master.
+The test still checks the reported path and the exact backup bytes.
+[Darwin terminal close implementation](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/kern/tty.c#L347-L402).
+
+On Linux x86-64, a temporary read interceptor simulated loss of unread
+output at pseudoterminal hangup. The original focused test reproduced the
+reported backup-path assertion and exited 101. The corrected test passed
+20 consecutive runs with the interceptor. The interceptor was used only
+for local validation.
+
+The correction was tested on the Debian 12 Linux x86-64 host with Rust
+and Cargo `1.100.0` against working tree
+`55de3eea1b01d91670eef9f00ce578a47140bdbe`, based on
+`9b89ed621baf70956eeb90da8e1d27eaa53dc00a`. Both Cargo package entries
+are `0.17.1`. The baseline commit and the failed `develop` merge have the
+same Git tree.
+
+| Command | Result | Evidence |
+| --- | --- | --- |
+| `cargo fmt --all -- --check` | passed | Exit 0 |
+| `cargo clippy --locked --all-targets -- -D warnings` | passed | Exit 0 |
+| `cargo clippy --locked --features test-adapter --all-targets -- -D warnings` | passed | Exit 0 |
+| `cargo test --locked --all-targets` | passed | Exit 0 |
+| `cargo test --locked --features test-adapter --all-targets` | passed | Exit 0 |
+| `cargo build --locked --release --bin smolsbx` | passed | Exit 0. The executable reports `smolsbx 0.17.1`. |
+| `cargo run --locked --example check_baseline_independence` | passed | Exit 0. Eleven compiled test executables per feature configuration ran with an empty `PATH`. |
+| `cargo check --locked --features test-adapter --all-targets --target x86_64-pc-windows-msvc` | passed | Exit 0 from Linux |
+
+The corrected test awaits a native macOS rerun. Native Windows results
+and real SmolVM guest results for `0.17.1` remain pending.
+
+## Windows selection assertion follow-up for 0.17.2
+
+The supplied Windows test-adapter log shows
+`update_uses_start_selection_precedence` failing at its stdout assertion
+after the command exited successfully. The test compared path strings.
+The repository default joins `.smolsandbox/default.smlbx` in one call
+while the fixture joins the directory and filename separately. Windows can
+print the selected path with a mix of forward slashes and backslashes.
+[Rust Windows path separators](https://github.com/rust-lang/rust/blob/1.100.0/library/std/src/sys/path/windows.rs#L11).
+
+The shared update and reset selection test now extracts the displayed
+path and compares it as a Rust `Path`. It still checks the bytes of every
+candidate definition. The test covers both spellings of an invocation
+relative `BASE_SMOLFILE` and builds the expected explicit path from native
+components.
+
+On Linux x86-64, adding `./` to the invocation-relative selection
+reproduced the false failure with the original assertion. The focused
+test exited 101 before the correction and 0 after it.
+
+Validation ran on Debian 12 Linux x86-64 with Rust and Cargo `1.100.0`
+against working tree `af1e3f1b996cbe1b2752a91d76e10707e30be91b`, based on
+`51f8eea4c01866f8a277855bca901f757657d228`. Both Cargo package entries
+are `0.17.2`.
+
+| Command | Result | Evidence |
+| --- | --- | --- |
+| `cargo fmt --all -- --check` | passed | Exit 0 |
+| `cargo clippy --locked --all-targets -- -D warnings` | passed | Exit 0 |
+| `cargo clippy --locked --features test-adapter --all-targets -- -D warnings` | passed | Exit 0 |
+| `cargo test --locked --all-targets` | passed | Exit 0 |
+| `cargo test --locked --features test-adapter --all-targets` | passed | Exit 0 |
+| `cargo build --locked --release --bin smolsbx` | passed | Exit 0. The executable reports `smolsbx 0.17.2`. |
+| `cargo run --locked --example check_baseline_independence` | passed | Exit 0. Eleven compiled test executables per feature configuration ran with an empty `PATH`. |
+| `cargo check --locked --features test-adapter --all-targets --target x86_64-pc-windows-msvc` | passed | Exit 0 from Linux |
+
+Native Windows and macOS verification and real SmolVM guest checks for
+`0.17.2` remain pending.

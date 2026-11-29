@@ -1164,3 +1164,30 @@ Native Linux ARM64, macOS ARM64, Windows x86-64 and ARM64, and real SmolVM
 guest observations remain pending for this change. The
 [cutover acceptance decision](#cutover-acceptance-and-feature-completion-2026-11-26)
 governs Feature 0010.
+
+## Feature 0023 CI follow-up: 2026-11-26
+
+Version `0.17.1` corrects terminal output capture in the configuration
+reset test. On working tree `55de3eea1b01d91670eef9f00ce578a47140bdbe`,
+all seven independent Rust checks exited 0 on Linux x86-64 with Rust and
+Cargo `1.100.0`. The focused test passed 20 consecutive runs with simulated
+loss of terminal output at hangup. The previous test failed at the
+reported backup-path assertion under the same simulation.
+[Feature 0023 CI follow-up](feature-0023-validation.md#ci-follow-up-for-0171).
+
+Native macOS verification of the correction, diagnosis of the two Windows
+test-adapter failures, and real SmolVM guest checks remain pending.
+
+## Feature 0023 Windows selection follow-up: 2026-11-26
+
+Version `0.17.2` compares the reported and expected configuration paths as
+paths in the selection test. The original string assertion rejected an
+equivalent path in a Linux reproduction. The corrected test passed.
+All seven independent Rust checks and the Windows x86-64 cross-check
+exited 0 on Linux x86-64 with Rust and Cargo `1.100.0`. The tested
+working tree was `af1e3f1b996cbe1b2752a91d76e10707e30be91b`, based on
+`51f8eea4c01866f8a277855bca901f757657d228`.
+[Feature 0023 validation](feature-0023-validation.md#windows-selection-assertion-follow-up-for-0172).
+
+Native macOS and Windows verification and real SmolVM guest checks remain
+pending for this correction.
