@@ -2,9 +2,10 @@
 
 ## Status and impact
 
-Implemented in `smolsandbox 0.16.3`; local regression checks passed.
-Repository check results are recorded in the implementation validation
-section below. Disposable hosted validation under AC-06 remains pending.
+Resolved
+
+The user confirmed testing and requested closure on 2026-11-25. See the
+[resolution decision](#resolution-decision-2026-11-25).
 
 ### Original investigation
 
@@ -298,3 +299,10 @@ The correction is implemented and locally exercised; hosted correction is
 not claimed. Pending native checks outside Linux x86-64 and real SmolVM guest
 checks retain their prior status. No production tag, release, asset, workflow
 run, or repository setting was changed during implementation.
+
+## Resolution decision: 2026-11-25
+
+The user confirmed that the fix was tested and requested closure. Bug 0011
+is resolved. The confirmation did not include a hosted run URL or other
+AC-06 artifacts. The implementation validation above records the checks
+performed during implementation.

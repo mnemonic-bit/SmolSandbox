@@ -2,10 +2,12 @@
 
 ## Status and source
 
-In progress. The implementation and local checks recorded below have passed.
-AC-06 is `not_run`: fresh Linux x64 and ARM64 SmolVM guests, Codex skill
-discovery, and retained-home guest restarts remain pending. Feature 0022 is
-not marked `Implemented` until every mandatory criterion passes.
+Status: `Implemented`. See the
+[2026-11-26 completion decision](#completion-decision-2026-11-26).
+
+At the 2026-11-22 validation, the implementation and local checks passed.
+AC-06 was recorded as `not_run` for fresh Linux x64 and ARM64 SmolVM guests,
+Codex skill discovery, and retained-home guest restarts.
 
 Validation date: 2026-11-22. Source revision
 `3c78d81117623ee2ac97471f089772bc1ecebe73` plus the local Feature 0022
@@ -246,3 +248,11 @@ and ARM64 guests, record resolved inventories, observe Codex discovery after
 the persistent mount, and observe retained-home restarts. Append those
 results with their source revisions. Preserve all earlier feature and
 cutover observations.
+
+## Completion decision: 2026-11-26
+
+The user requested that Feature 0022 be marked `Implemented`. This decision
+supersedes the earlier instruction to keep acceptance pending for AC-06.
+The user supplied no per-check results or validation artifacts for Feature
+0022 with the completion decision. The recorded results describe the
+2026-11-22 validation.

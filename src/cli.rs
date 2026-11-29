@@ -1,9 +1,13 @@
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use std::{ffi::OsString, path::PathBuf};
 
+const HARNESSES: [&str; 4] = ["claude", "codex", "opencode", "hermes"];
+
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
     CreateConfig,
+    UpdateConfig,
+    ResetConfig,
     #[default]
     Build,
     Start,
@@ -87,15 +91,39 @@ struct Selection {
     smolvm: Option<PathBuf>,
 }
 
+#[derive(Debug, Args)]
+struct AdoptionSelection {
+    /// Select a filename or path as start does. Defaults to BASE_SMOLFILE or default.smlbx.
+    #[arg(long, value_name = "NAME_OR_PATH")]
+    smolfile: Option<PathBuf>,
+    /// Select the workspace. Defaults to the invocation directory.
+    workspace: Option<PathBuf>,
+}
+
 #[derive(Debug, Subcommand)]
 enum ParsedCommand {
     /// Create a configuration without replacing an existing file.
     CreateConfig {
-        #[arg(long, value_parser = ["claude", "codex", "opencode", "hermes"])]
+        #[arg(long, value_parser = HARNESSES)]
         harness: String,
         /// Write to PATH, relative to the current directory. Defaults to ~/.smolsandbox/default.smlbx.
         #[arg(long = "smolfile", alias = "file", value_name = "PATH", value_parser = clap::value_parser!(PathBuf))]
         file: Option<PathBuf>,
+    },
+    /// Update an exact older shipped definition to the current template.
+    #[command(
+        long_about = "Update an exact older shipped definition in place. A current definition needs no update. Use reset-config to restore shipped defaults when the selected bytes do not match a shipped template. This command runs offline and requires no SmolVM executable."
+    )]
+    UpdateConfig(AdoptionSelection),
+    /// Restore a shipped definition after interactive confirmation and backup.
+    #[command(
+        long_about = "Replace the selected definition with the shipped template for --harness after interactive confirmation. Save the original bytes in a sibling backup before replacing the file. This command runs offline and requires no SmolVM executable."
+    )]
+    ResetConfig {
+        #[arg(long, value_parser = HARNESSES)]
+        harness: String,
+        #[command(flatten)]
+        selection: AdoptionSelection,
     },
     /// Build the selected base and prepare persistent machines.
     Build {
@@ -277,6 +305,19 @@ impl Cli {
                 result.command = Command::CreateConfig;
                 result.harness = Some(harness);
                 result.file = file;
+                None
+            }
+            ParsedCommand::UpdateConfig(selection) => {
+                result.command = Command::UpdateConfig;
+                result.workspace = selection.workspace;
+                result.file = selection.smolfile;
+                None
+            }
+            ParsedCommand::ResetConfig { harness, selection } => {
+                result.command = Command::ResetConfig;
+                result.harness = Some(harness);
+                result.workspace = selection.workspace;
+                result.file = selection.smolfile;
                 None
             }
             ParsedCommand::Build {

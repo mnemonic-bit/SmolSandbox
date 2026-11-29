@@ -2,16 +2,18 @@
 
 ## Status
 
-In progress
+Implemented
+
+The user requested completion on 2026-11-26. See the
+[completion decision](feature-0016-validation.md#completion-decision-2026-11-26).
 
 The user selected every update component listed in the version analysis on
 2026-11-13. The required scope includes Codex, shared development tools,
 guest runtime migrations, three Rust dependency upgrades, and both GitHub
 Actions upgrades. The scope table below resolves alternative targets.
-The specification was prepared without software changes. Implementation
-results and pending native and guest acceptance checks are recorded in
-[Feature 0016 validation](feature-0016-validation.md). The feature remains
-`In progress` until every mandatory criterion has passed.
+The specification was prepared without software changes.
+[Feature 0016 validation](feature-0016-validation.md) records implementation
+results and the native and guest checks outstanding at the time.
 
 ## Outcome and baseline
 
@@ -294,6 +296,4 @@ do not establish guest provisioning, authentication, or interactive behavior.
 
 Append implementation results and pending native or real guest checks to
 [Feature 0010 validation](feature-0010-validation.md), preserving previous
-observations and their source revisions. Mark Feature 0016 `Implemented`
-only after every mandatory criterion has passed. Preserve unrelated pending
-cutover gates.
+observations and their source revisions.

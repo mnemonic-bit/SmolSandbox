@@ -2,21 +2,16 @@
 
 ## Status
 
-Implemented
-
-Marked completed on 2026-11-13 at the user's request. See the
-[completion decision](feature-0010-validation.md#completion-decision-2026-11-13).
-The status change records the user's decision; it does not establish new
-native execution or real SmolVM results. Previously recorded pending checks
-remain pending in the validation record.
+Implemented. The user confirmed that the cutover was checked and accepted
+on 2026-11-26. See the
+[cutover acceptance decision](feature-0010-validation.md#cutover-acceptance-and-feature-completion-2026-11-26).
 
 The Rust application is the active user and maintenance interface. Commit
 `28087885c2b84077c62ee92c5560a2cab1b68997` removed the shell/Python baseline
 and fixtures. The 2026-11-04 documentation audit corrects references to the
-deleted archive and records removal as passed. Native execution evidence and
-real SmolVM checks for every required profile and release target, including
-authentication and terminal behavior, remain outstanding in the
-[validation record](feature-0010-validation.md).
+deleted archive and records removal as passed. The
+[validation record](feature-0010-validation.md) retains the dated native
+and real SmolVM observations.
 Feature 0004's prior user-directed completion marker remains unchanged.
 
 ## Summary

@@ -1,8 +1,8 @@
 # Feature 0010 validation record
 
-Use the [2026-11-13 completion decision](#completion-decision-2026-11-13)
-for current feature status. Earlier sections retain their dated observations;
-statements that `src-old/` remains present describe the source tested then.
+Use the [2026-11-26 cutover acceptance decision](#cutover-acceptance-and-feature-completion-2026-11-26)
+for current feature status. Earlier sections retain their dated observations.
+Statements that `src-old/` remains present describe the source tested then.
 
 ## Implementation and baseline
 
@@ -1126,3 +1126,41 @@ Bug 0011 is implemented and locally exercised; disposable hosted correction
 and recovery remain pending. No production tag, release, asset, workflow run,
 or repository setting was changed. Final cutover acceptance retains the
 existing pending native and real guest gates for supported virtualization hosts.
+
+## Bug 0011 resolution decision: 2026-11-25
+
+The user confirmed testing and requested closure of
+[Bug 0011](../BUGS/bug-0011-release-tag-verification-race.md#resolution-decision-2026-11-25).
+The bug is resolved. The confirmation did not include a hosted run URL or
+other AC-06 artifacts. The preceding audit records the implementation checks.
+
+## Cutover acceptance and feature completion: 2026-11-26
+
+Feature 0010 is `Implemented`. The user confirmed that the Rust documentation
+cutover was checked and accepted. This decision closes final cutover
+acceptance for Feature 0010 and supersedes earlier pending cutover decisions.
+
+At the user's request, [Feature 0016](feature-0016-validation.md#completion-decision-2026-11-26)
+and [Feature 0022](feature-0022-validation.md#completion-decision-2026-11-26)
+are also marked `Implemented`.
+
+The user supplied the acceptance decision without per-check results, source
+revisions, or validation artifacts. Earlier check results and their source
+revisions remain historical evidence.
+
+## Feature 0023 implementation validation: 2026-11-26
+
+[Feature 0023](feature-0023-adopt-shipped-configuration-templates.md) is
+`Implemented` in version `0.17.0`. The tested working tree
+`1f0f42d114007c96785346f3d6cbb2947ebdffb8` is based on
+`bee79975aacd9bf31cf3dcb7875449d5fde2fc06`. All seven independent Rust
+checks exited 0 on native Linux x86-64 with Rust and Cargo `1.100.0`.
+The baseline-independence check ran 11 compiled test executables per
+feature configuration with an empty `PATH`. Lifecycle tests used the Rust
+SmolVM test double. Windows x86-64 cross-target check and Clippy exited 0.
+See [Feature 0023 validation](feature-0023-validation.md).
+
+Native Linux ARM64, macOS ARM64, Windows x86-64 and ARM64, and real SmolVM
+guest observations remain pending for this change. The
+[cutover acceptance decision](#cutover-acceptance-and-feature-completion-2026-11-26)
+governs Feature 0010.

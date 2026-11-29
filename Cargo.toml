@@ -1,6 +1,6 @@
 [package]
 name = "smolsandbox"
-version = "0.16.3"
+version = "0.17.0"
 edition = "2021"
 description = "Persistent coding-agent sandboxes through SmolVM"
 license = "MIT"
@@ -24,6 +24,9 @@ toml = "1.2"
 
 [dev-dependencies]
 serde-saphyr = { version = "2.2", default-features = false, features = ["deserialize"] }
+
+[target.'cfg(unix)'.dev-dependencies]
+libc = "0.2"
 
 [[bin]]
 name = "smolsbx"

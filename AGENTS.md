@@ -1,5 +1,9 @@
 # Repository instructions
 
+- Start repository exploration with `codebase-memory-mcp` for coding and
+  non-coding tasks, including questions about bugs, features, documentation,
+  and project status. Read the relevant repository files to verify findings
+  and fill gaps in the index.
 - Use the installed `codebase-memory` skill for structural codebase exploration.
 - Before writing natural-language text to any file, read AGENT-LANG.md and apply its rules to that text.
 

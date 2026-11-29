@@ -155,7 +155,8 @@ definition bytes and SmolVM version.
 
 ### Whole-file selection
 
-Lifecycle commands select exactly one complete file, without merging:
+Lifecycle commands, `update-config`, and `reset-config` select one complete
+file. Selection uses this precedence.
 
 1. Use `--smolfile <name-or-path>` when supplied.
 2. Otherwise, use nonempty `BASE_SMOLFILE` as an explicit path.
@@ -186,21 +187,43 @@ with an explicit path such as `./claude.smlbx`.
 
 ### Template adoption
 
-User definitions remain user-owned. Updating the executable does not refresh
-or merge an existing definition. To adopt a newer embedded template, generate
-a separate destination with `create-config --harness <profile> --smolfile
-<new-path>`, compare the files, and explicitly select or edit the desired
-file. Existing edits and harness state are preserved. Changing definition
-bytes selects a new base generation on the next lifecycle operation.
+When `build` or `start` selects a definition that matches an older shipped
+template byte for byte, it prints one warning with the definition path,
+harness, and a quoted `update-config --smolfile` command. The operation
+continues with the selected definition.
 
-Choose a destination that does not exist: `create-config` refuses to overwrite
-an existing file. Repair always uses the displayed selected definition;
-replacement alone does not adopt an embedded template. A creation-policy
-revision mismatch can require replacement with unchanged definition bytes and
-does not establish that a newer template caused the mismatch.
+```text
+smolsbx update-config [--smolfile <name-or-path>] [WORKSPACE]
+smolsbx reset-config --harness <profile> [--smolfile <name-or-path>] [WORKSPACE]
+```
 
-For the Feature 0022 Codex skills update, generate a separate file and compare it
-with the definition currently selected for the workspace:
+`update-config` replaces an exact older match with the current embedded
+template for the same harness. A current match succeeds without writing.
+Changes to comments, whitespace, or line endings can produce an unrecognized
+digest. The command refuses an unrecognized definition and preserves its bytes.
+
+Use `reset-config` to restore shipped defaults for a customized definition or
+switch harnesses. Choose `claude`, `codex`, `opencode`, or `hermes`. Review the
+displayed path and target harness, then enter `y` or `yes` at the interactive
+prompt. Enter, a negative reply, or end of input cancels. Piped confirmation
+is refused. The command saves the original bytes to a unique sibling backup
+before replacing the definition. To recover, copy the printed backup over the
+definition before running another lifecycle command.
+
+Both commands work offline with host file access. They fail if the selected
+file is missing or unreadable. If a recheck detects a change, the command
+refuses to publish the replacement. If the selected file is a symbolic link,
+the command replaces its target and places any backup beside that target.
+Use `create-config` to publish to a separate destination. It refuses to
+overwrite an existing file.
+
+Changed definition bytes select a new base generation on the next `build` or
+`start`. An existing workspace machine may require
+`smolsbx repair --replace-stale` with the same definition selection. A separate
+creation-policy revision change can also require stale replacement.
+
+To review the shipped Codex skills defaults against a customized definition,
+generate a separate file and compare the two definitions.
 
 ```text
 smolsbx create-config --harness codex --smolfile ./codex-all-skills.smlbx
