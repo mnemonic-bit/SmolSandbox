@@ -1147,3 +1147,20 @@ are also marked `Implemented`.
 The user supplied the acceptance decision without per-check results, source
 revisions, or validation artifacts. Earlier check results and their source
 revisions remain historical evidence.
+
+## Feature 0023 implementation validation: 2026-11-26
+
+[Feature 0023](feature-0023-adopt-shipped-configuration-templates.md) is
+`Implemented` in version `0.17.0`. The tested working tree
+`1f0f42d114007c96785346f3d6cbb2947ebdffb8` is based on
+`bee79975aacd9bf31cf3dcb7875449d5fde2fc06`. All seven independent Rust
+checks exited 0 on native Linux x86-64 with Rust and Cargo `1.100.0`.
+The baseline-independence check ran 11 compiled test executables per
+feature configuration with an empty `PATH`. Lifecycle tests used the Rust
+SmolVM test double. Windows x86-64 cross-target check and Clippy exited 0.
+See [Feature 0023 validation](feature-0023-validation.md).
+
+Native Linux ARM64, macOS ARM64, Windows x86-64 and ARM64, and real SmolVM
+guest observations remain pending for this change. The
+[cutover acceptance decision](#cutover-acceptance-and-feature-completion-2026-11-26)
+governs Feature 0010.

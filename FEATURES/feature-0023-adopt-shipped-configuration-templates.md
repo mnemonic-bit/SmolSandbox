@@ -2,7 +2,8 @@
 
 ## Status
 
-Proposed. This specification records the agreed behavior for implementation.
+Implemented. See [Feature 0023 validation](feature-0023-validation.md) for
+the acceptance results and tested source revision.
 
 ## Outcome and baseline
 

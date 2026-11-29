@@ -2,7 +2,7 @@ use crate::{cli::Options, platform};
 use anyhow::{bail, Context, Result};
 use std::{
     env,
-    ffi::OsString,
+    ffi::{OsStr, OsString},
     fs, io,
     path::{Path, PathBuf},
 };
@@ -152,16 +152,7 @@ impl Definition {
         })?;
         validate_smolfile(&document)
             .with_context(|| format!("invalid selected Smolfile {}", path.display()))?;
-        let profiles: Vec<&str> = text
-            .lines()
-            .filter_map(|line| line.strip_prefix("# codex-sandbox-harness:"))
-            .map(str::trim)
-            .collect();
-        if profiles.len() != 1 {
-            bail!("selected Smolfile {} requires exactly one '# codex-sandbox-harness: <profile>' metadata line; generate an example with smolsbx create-config --harness codex",path.display());
-        }
-        let profile = Profile::parse(profiles[0])
-            .with_context(|| format!("invalid selected Smolfile {}", path.display()))?;
+        let profile = profile_from_marker(&path, text)?;
         let allow_hosts = document
             .get("network")
             .and_then(|v| v.get("allow_hosts"))
@@ -184,6 +175,21 @@ impl Definition {
             profile,
             allow_hosts,
         })
+    }
+}
+
+pub(crate) fn profile_from_marker(path: &Path, text: &str) -> Result<Profile> {
+    let mut profiles = text
+        .lines()
+        .filter_map(|line| line.strip_prefix("# codex-sandbox-harness:"))
+        .map(str::trim);
+    match (profiles.next(), profiles.next()) {
+        (Some(profile), None) => Profile::parse(profile)
+            .with_context(|| format!("invalid selected Smolfile {}", path.display())),
+        _ => bail!(
+            "selected Smolfile {} requires exactly one '# codex-sandbox-harness: <profile>' metadata line; generate an example with smolsbx create-config --harness codex",
+            path.display()
+        ),
     }
 }
 
@@ -266,14 +272,13 @@ impl Config {
         allow_missing_default: bool,
     ) -> Result<(PathBuf, Option<Self>)> {
         let cwd = env::current_dir().context("cannot read invocation directory")?;
-        let workspace =
-            platform::canonical_workspace(options.workspace.as_deref().unwrap_or(&cwd))?;
+        let workspace = selected_workspace(options, &cwd)?;
         let home = application_home()?;
         let definition_path = find_definition(
             &cwd,
             &workspace,
             &home,
-            options.smolfile.as_deref(),
+            options.smolfile.as_deref().map(OsStr::new),
             env::var_os("BASE_SMOLFILE").as_deref(),
             allow_missing_default,
         )?;
@@ -303,6 +308,24 @@ impl Config {
         ))
     }
 }
+fn selected_workspace(options: &Options, cwd: &Path) -> Result<PathBuf> {
+    platform::canonical_workspace(options.workspace.as_deref().unwrap_or(cwd))
+}
+
+pub(crate) fn select_existing_definition(options: &Options) -> Result<PathBuf> {
+    let cwd = env::current_dir().context("cannot read invocation directory")?;
+    let workspace = selected_workspace(options, &cwd)?;
+    find_definition(
+        &cwd,
+        &workspace,
+        &application_home()?,
+        options.file.as_deref().map(Path::as_os_str),
+        env::var_os("BASE_SMOLFILE").as_deref(),
+        false,
+    )?
+    .context("selected definition is unavailable")
+}
+
 fn component_path(name: &str, default: PathBuf, cwd: &Path) -> PathBuf {
     match env::var_os(name).filter(|v| !v.is_empty()) {
         Some(path) => absolute(cwd, Path::new(&path)),
@@ -340,9 +363,9 @@ pub fn select_definition(
     workspace: &Path,
     home: &Path,
     flag: Option<&str>,
-    base: Option<&std::ffi::OsStr>,
+    base: Option<&OsStr>,
 ) -> Result<PathBuf> {
-    find_definition(cwd, workspace, home, flag, base, false)?
+    find_definition(cwd, workspace, home, flag.map(OsStr::new), base, false)?
         .context("selected definition is unavailable")
 }
 
@@ -350,8 +373,8 @@ fn find_definition(
     cwd: &Path,
     workspace: &Path,
     home: &Path,
-    flag: Option<&str>,
-    base: Option<&std::ffi::OsStr>,
+    flag: Option<&OsStr>,
+    base: Option<&OsStr>,
     allow_missing_default: bool,
 ) -> Result<Option<PathBuf>> {
     let mut candidates = Vec::new();
@@ -367,11 +390,11 @@ fn find_definition(
         );
         #[cfg(not(windows))]
         let native_prefix = false;
-        if path.is_absolute()
-            || native_prefix
-            || value.contains(std::path::MAIN_SEPARATOR)
-            || value.contains('/')
-        {
+        let has_separator = value
+            .as_encoded_bytes()
+            .iter()
+            .any(|&byte| std::path::is_separator(char::from(byte)));
+        if path.is_absolute() || native_prefix || has_separator {
             candidates.push(absolute(cwd, path));
         } else {
             if let Some(repository) = repository_root(workspace) {
