@@ -1,8 +1,8 @@
 # Feature 0010 validation record
 
-Use the [2026-11-13 completion decision](#completion-decision-2026-11-13)
-for current feature status. Earlier sections retain their dated observations;
-statements that `src-old/` remains present describe the source tested then.
+Use the [2026-11-26 cutover acceptance decision](#cutover-acceptance-and-feature-completion-2026-11-26)
+for current feature status. Earlier sections retain their dated observations.
+Statements that `src-old/` remains present describe the source tested then.
 
 ## Implementation and baseline
 
@@ -1126,3 +1126,24 @@ Bug 0011 is implemented and locally exercised; disposable hosted correction
 and recovery remain pending. No production tag, release, asset, workflow run,
 or repository setting was changed. Final cutover acceptance retains the
 existing pending native and real guest gates for supported virtualization hosts.
+
+## Bug 0011 resolution decision: 2026-11-25
+
+The user confirmed testing and requested closure of
+[Bug 0011](../BUGS/bug-0011-release-tag-verification-race.md#resolution-decision-2026-11-25).
+The bug is resolved. The confirmation did not include a hosted run URL or
+other AC-06 artifacts. The preceding audit records the implementation checks.
+
+## Cutover acceptance and feature completion: 2026-11-26
+
+Feature 0010 is `Implemented`. The user confirmed that the Rust documentation
+cutover was checked and accepted. This decision closes final cutover
+acceptance for Feature 0010 and supersedes earlier pending cutover decisions.
+
+At the user's request, [Feature 0016](feature-0016-validation.md#completion-decision-2026-11-26)
+and [Feature 0022](feature-0022-validation.md#completion-decision-2026-11-26)
+are also marked `Implemented`.
+
+The user supplied the acceptance decision without per-check results, source
+revisions, or validation artifacts. Earlier check results and their source
+revisions remain historical evidence.
