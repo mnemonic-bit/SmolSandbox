@@ -110,6 +110,8 @@ fn usage_identity_is_independent_of_executable_suffix() {
         }
         for subcommand in [
             "create-config",
+            "update-config",
+            "reset-config",
             "build",
             "start",
             "list",
@@ -148,6 +150,8 @@ fn help_is_complete_and_does_not_require_tools_configuration_or_mutation() {
                 "Usage:",
                 "Commands:",
                 "create-config",
+                "update-config",
+                "reset-config",
                 "build",
                 "start",
                 "list",
@@ -164,6 +168,30 @@ fn help_is_complete_and_does_not_require_tools_configuration_or_mutation() {
                 "without replacing an existing file",
                 "--harness",
                 "--smolfile",
+                "claude",
+                "codex",
+                "opencode",
+                "hermes",
+            ],
+        ),
+        (
+            &["update-config", "--help"],
+            &[
+                "Update an exact older shipped definition in place",
+                "reset-config",
+                "--smolfile",
+                "BASE_SMOLFILE",
+                "[WORKSPACE]",
+            ],
+        ),
+        (
+            &["reset-config", "--help"],
+            &[
+                "interactive confirmation",
+                "sibling backup",
+                "--harness",
+                "--smolfile",
+                "[WORKSPACE]",
                 "claude",
                 "codex",
                 "opencode",
@@ -356,6 +384,8 @@ fn builtin_help_accepts_global_verbose_at_every_position_without_tools_or_state(
     for path in [
         None,
         Some("create-config"),
+        Some("update-config"),
+        Some("reset-config"),
         Some("build"),
         Some("start"),
         Some("list"),

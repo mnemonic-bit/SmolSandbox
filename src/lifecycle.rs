@@ -1,10 +1,12 @@
 use crate::{
     cli::{Command, Options},
     config::{Config, Profile},
+    config_adoption,
     domain::{self, Category, Identity, Inventory, Machine, PurgePolicy},
     platform::{atomic_write, private_dir, FileLock},
     ports::{self, PortAction},
     smolvm::Smolvm,
+    template_history::{classify, TemplateMatch},
 };
 use anyhow::{bail, Context, Result};
 use regex::Regex;
@@ -83,7 +85,14 @@ fn pair(values: &mut Vec<OsString>, flag: &str, value: impl Into<OsString>) {
 
 fn shell_argument(value: &str, powershell: bool) -> String {
     let escaped = if powershell {
-        value.replace('\'', "''")
+        let mut escaped = String::with_capacity(value.len());
+        for character in value.chars() {
+            escaped.push(character);
+            if matches!(character, '\'' | '‘' | '’' | '‚' | '‛') {
+                escaped.push(character);
+            }
+        }
+        escaped
     } else {
         value.replace('\'', "'\"'\"'")
     };
@@ -1090,7 +1099,34 @@ pub fn run(options: &Options) -> Result<i32> {
         crate::config::create_config(harness, options.file.as_deref())?;
         return Ok(0);
     }
+    if matches!(
+        options.command,
+        Command::UpdateConfig | Command::ResetConfig
+    ) {
+        let path = crate::config::select_existing_definition(options)?;
+        if options.command == Command::UpdateConfig {
+            config_adoption::update(&path)?;
+        } else {
+            let harness = options
+                .harness
+                .as_deref()
+                .context("reset-config requires --harness")?;
+            config_adoption::reset(&path, Profile::parse(harness)?)?;
+        }
+        return Ok(0);
+    }
     let config = Config::resolve(options)?;
+    if matches!(options.command, Command::Build | Command::Start) {
+        if let TemplateMatch::Historical(profile) = classify(&config.definition.bytes) {
+            let path = &config.definition.path;
+            eprintln!(
+                "WARNING: {} matches an older shipped template for {}. To update, run smolsbx update-config --smolfile {}",
+                path.display(),
+                profile.display_name(),
+                shell_path_argument(path)
+            );
+        }
+    }
     validate_generation(&config.state_root)?;
     println!(
         "Selected definition: {} ({})",
@@ -1242,7 +1278,11 @@ pub fn run(options: &Options) -> Result<i32> {
             },
             false,
         ),
-        Command::CreateConfig | Command::List | Command::Remove => unreachable!(),
+        Command::CreateConfig
+        | Command::UpdateConfig
+        | Command::ResetConfig
+        | Command::List
+        | Command::Remove => unreachable!(),
     }
 }
 
@@ -1285,6 +1325,7 @@ mod tests {
         );
         assert_eq!(shell_argument("", false), "''");
         assert_eq!(shell_argument("", true), "''");
+        assert_eq!(shell_argument("‘’‚‛", true), "'‘‘’’‚‚‛‛'");
     }
 
     #[cfg(unix)]

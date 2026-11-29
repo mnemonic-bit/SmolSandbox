@@ -1,5 +1,6 @@
 pub mod cli;
 pub mod config;
+mod config_adoption;
 pub mod domain;
 pub mod lifecycle;
 pub mod listing;
@@ -8,3 +9,4 @@ pub mod platform;
 pub mod ports;
 pub mod removal;
 pub mod smolvm;
+mod template_history;

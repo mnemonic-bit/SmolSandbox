@@ -2,13 +2,13 @@
 
 ## Status
 
-In progress. The template, regression coverage, operating guidance, and
-application version `0.16.0` are implemented. All seven independent Rust
-checks, deterministic provisioning fixtures, and a real upstream installation
-in a disposable container passed. AC-06 remains `not_run`: Linux x64 and ARM64
-SmolVM guests, Codex skill discovery, and retained-home guest restarts require
-a compatible native host. See [Feature 0022 validation](feature-0022-validation.md).
-The feature is not marked `Implemented` until every mandatory criterion passes.
+Implemented
+
+The user requested completion on 2026-11-26. See the
+[completion decision](feature-0022-validation.md#completion-decision-2026-11-26).
+The validation record includes the passing independent Rust checks,
+provisioning fixtures, and upstream installation in a disposable container,
+as well as the original `not_run` result for AC-06.
 
 ## Outcome and baseline
 
@@ -160,5 +160,4 @@ both feature configurations, the production release build without
 `test-adapter`, and baseline independence. Append new observations and pending
 native or real guest checks to [Feature 0010 validation](feature-0010-validation.md),
 preserving prior observations and their source revisions. If a required check
-cannot run, record `not_run` and keep acceptance pending. Mark Feature 0022
-`Implemented` only after every mandatory acceptance criterion has passed.
+cannot run, record `not_run`.

@@ -1,7 +1,10 @@
 # Feature 0016 validation
 
-Status: `In progress`. The selected software updates are implemented;
-mandatory real guest and native CI acceptance remains pending.
+Status: `Implemented`. See the
+[2026-11-26 completion decision](#completion-decision-2026-11-26).
+
+At the 2026-11-13 validation, the selected software updates were implemented
+and real guest and native CI acceptance remained pending.
 
 The implementation is an uncommitted working tree based on
 `583d5db794c77f91f5187495a3f34b4df525e3e9`, application `0.9.0`, validated
@@ -299,3 +302,11 @@ tested source revision, actual SmolVM version, resolved runtime/tool/browser
 versions, command output and exit codes, upstream Codex state migrations,
 and CI run URLs. Keep Feature 0016 `In progress` until every mandatory
 criterion has passed. Existing Feature 0010 cutover gates remain pending.
+
+## Completion decision: 2026-11-26
+
+The user requested that Feature 0016 be marked `Implemented`. This decision
+supersedes the earlier instruction to keep Feature 0016 `In progress`.
+The user supplied no per-check results or validation artifacts for Feature
+0016 with the completion decision. The recorded results describe the
+2026-11-13 validation.

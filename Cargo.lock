@@ -657,13 +657,14 @@ checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
 
 [[package]]
 name = "smolsandbox"
-version = "0.16.3"
+version = "0.17.2"
 dependencies = [
  "anyhow",
  "clap",
  "ctrlc",
  "dirs",
  "fs2",
+ "libc",
  "regex",
  "serde",
  "serde-saphyr",
