@@ -57,7 +57,11 @@ pub(crate) fn reset(path: &Path, profile: Profile) -> Result<()> {
     }
     let stdin = io::stdin();
     let stdout = io::stdout();
-    if !stdin.is_terminal() || !stdout.is_terminal() {
+    let interactive = stdin.is_terminal() && stdout.is_terminal();
+    #[cfg(all(windows, feature = "test-adapter"))]
+    let interactive = interactive
+        || std::env::var_os("SMOLSBX_TEST_RESET_ALLOW_PIPE").is_some_and(|value| value == "1");
+    if !interactive {
         bail!("reset-config requires an interactive terminal for confirmation");
     }
     if !confirm(&mut stdin.lock(), &mut stdout.lock())? {
@@ -460,6 +464,24 @@ mod tests {
         assert_eq!(fs::read(path).unwrap(), b"definition");
         assert_eq!(fs::read(backup_path).unwrap(), b"definition");
         assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 2);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_replacement_retries_a_sharing_violation() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("user.smlbx");
+        fs::write(&path, b"definition").unwrap();
+        let selected = Snapshot::read(&path).unwrap();
+        FileExt::try_lock_exclusive(&selected.file).unwrap();
+        let replacement = selected
+            .stage_replacement(b"replacement")
+            .unwrap()
+            .into_temp_path();
+        selected
+            .retry_windows_rename(&replacement, Err(io::Error::from_raw_os_error(32)))
+            .unwrap();
+        assert_eq!(fs::read(path).unwrap(), b"replacement");
     }
 
     #[cfg(unix)]
