@@ -47,6 +47,7 @@ impl Fixture {
             .env("HOME", &self.home)
             .env("USERPROFILE", &self.home)
             .env("SMOLVM_TEST_HOME", &self.home)
+            .env_remove("SMOLSBX_TEST_RESET_ALLOW_PIPE")
             .env_remove("BASE_SMOLFILE")
             .env_remove("ARTIFACTS_DIR")
             .env_remove("STATE_ROOT")
@@ -111,6 +112,33 @@ fn assert_ok(output: &Output) {
         stdout(output),
         stderr(output)
     );
+}
+
+#[test]
+fn create_config_file_alias_matches_smolfile() {
+    let fixture = Fixture::new();
+    let path = fixture.invocation.join("selected file.smlbx");
+    let create = |flag| {
+        fixture
+            .offline()
+            .args(["create-config", "--harness", "codex", flag])
+            .arg(&path)
+            .output()
+            .unwrap()
+    };
+
+    let canonical = create("--smolfile");
+    assert_ok(&canonical);
+    assert_eq!(fs::read(&path).unwrap(), CURRENT);
+    fs::remove_file(&path).unwrap();
+
+    let alias = create("--file");
+    assert_ok(&alias);
+    assert_eq!(alias.stdout, canonical.stdout);
+    assert_eq!(alias.stderr, canonical.stderr);
+    assert_eq!(fs::read(&path).unwrap(), CURRENT);
+    assert_eq!(entries(&fixture.invocation), BTreeSet::from([path]));
+    fixture.assert_no_lifecycle();
 }
 
 #[test]
@@ -212,8 +240,10 @@ fn reset_refuses_missing_or_invalid_harness_and_piped_affirmative_input() {
         assert_eq!(result.status.code(), Some(2), "{result:?}");
         assert!(stderr(&result).contains("--harness"));
     }
-    let mut child = fixture
-        .offline()
+    let mut command = fixture.offline();
+    #[cfg(all(windows, not(feature = "test-adapter")))]
+    command.env("SMOLSBX_TEST_RESET_ALLOW_PIPE", "1");
+    let mut child = command
         .args(["reset-config", "--harness", "claude", "--smolfile"])
         .arg(&path)
         .stdin(Stdio::piped())
@@ -371,17 +401,20 @@ fn update_uses_start_selection_precedence() {
     check_selection("update-config", |mut command| command.output().unwrap());
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, all(windows, feature = "test-adapter")))]
 mod terminal {
     use super::*;
+    use std::io::Write;
+    #[cfg(unix)]
     use std::{
-        io::{self, Read, Write},
+        io::{self, Read},
         os::fd::{AsRawFd, FromRawFd},
         ptr,
     };
 
     const PROMPT: &str = "Replace this definition with the shipped template? [y/N]";
 
+    #[cfg(unix)]
     fn open_terminal() -> (fs::File, fs::File) {
         let mut master = -1;
         let mut slave = -1;
@@ -404,6 +437,7 @@ mod terminal {
         files
     }
 
+    #[cfg(unix)]
     pub(super) fn confirm(mut command: Command, answer: &[u8]) -> Output {
         let (mut terminal, slave) = open_terminal();
         let mut child = command
@@ -448,6 +482,19 @@ mod terminal {
         output
     }
 
+    #[cfg(windows)]
+    pub(super) fn confirm(mut command: Command, answer: &[u8]) -> Output {
+        let mut child = command
+            .env("SMOLSBX_TEST_RESET_ALLOW_PIPE", "1")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(answer).unwrap();
+        child.wait_with_output().unwrap()
+    }
+
     #[test]
     fn reset_uses_start_selection_precedence() {
         check_selection("reset-config", |command| confirm(command, b"yes\n"));
@@ -477,6 +524,7 @@ mod terminal {
             assert!(plan.to_ascii_lowercase().contains("codex"));
             assert!(plan.to_ascii_lowercase().contains("hermes"));
             assert_eq!(fs::read(&selected).unwrap(), CURRENT);
+            assert_eq!(fs::read(&existing).unwrap(), b"existing backup");
             assert_eq!(entries(&fixture.invocation), original_files);
         }
 
@@ -491,8 +539,14 @@ mod terminal {
             assert_eq!(backups.len(), 1);
             assert_eq!(fs::read(backups[0]).unwrap(), original);
             let report = stdout(&result);
-            assert!(
-                report.contains(backups[0].to_str().unwrap()),
+            let backup_path = report
+                .split_once("Saved backup to ")
+                .and_then(|(_, rest)| rest.lines().next())
+                .and_then(|line| line.strip_suffix('.'))
+                .and_then(|path| fs::canonicalize(path).ok());
+            assert_eq!(
+                backup_path,
+                Some(fs::canonicalize(backups[0]).unwrap()),
                 "Expected backup path {:?} in terminal output {report:?}",
                 backups[0]
             );
@@ -703,7 +757,7 @@ mod lifecycle {
         });
     }
 
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     #[test]
     fn reset_preserves_workspace_until_explicit_stale_replacement() {
         check_adoption_lifecycle(|fixture, selected| {
