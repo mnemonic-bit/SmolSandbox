@@ -870,10 +870,12 @@ documentation completion.
 ## GitHub releases
 
 The [Rust application validation workflow](.github/workflows/rust.yml) builds
-and tests only pushes to exact branch names `main` and `develop`. Feature
-branches receive no CI builds, including through pull requests into either
-branch. Pull requests into `main` run only the read-only check
-`Release version eligibility`. The check starts on `opened`, `reopened`,
+and tests pushes to `main` and `develop` and proposed merge commits for pull
+requests targeting either branch. Pushes to feature branches do not start
+the workflow. On pull requests, `Native validation` passes only when all
+five native matrix jobs succeed. Pull requests into `main` also run the
+read-only check `Release version eligibility`. Pull requests start validation
+on `opened`, `reopened`,
 `synchronize`, `edited`, and `ready_for_review` events, including draft PRs
 and pull requests that leave both version files unchanged. The check parses
 the proposed merge commit's `Cargo.toml` and `Cargo.lock` without building
@@ -895,10 +897,9 @@ The repository owner configures GitHub rules before enabling publication:
 2. Keep repository write access limited to the owner while the owner is the
    only intended merger. A pull-request requirement does not restrict which
    users can merge.
-3. Review required status checks. Remove requirements for per-PR native
-   builds, because pull requests no longer start those jobs. Preserve the
-   pull-request requirement while configuring checks for validation after
-   merges into `develop` and `main`.
+3. After the check appears, require the exact check `Native validation` for
+   `main` and `develop` instead of requiring individual matrix jobs. Select
+   GitHub Actions as the expected source.
 4. After the first metadata check appears, require the exact check
    `Release version eligibility` in a ruleset targeting only `main`. Select
    GitHub Actions as the expected source. Keep bypass permissions empty.
@@ -930,8 +931,9 @@ does not weaken rules, change repository access, or commit version changes.
    version, selected tag, and any conflicting tag or release URL. The check
    rejects an existing tag or release, including a draft. Resolve merge
    conflicts before expecting the proposed merge metadata check to pass.
-5. If eligibility passes and other branch rules permit merging, merge the
-   pull request. Wait for main eligibility and all five native jobs.
+5. If `Release version eligibility` and `Native validation` pass and other
+   branch rules permit merging, merge the pull request. Wait for main
+   eligibility and all five native jobs.
 6. Find the resulting `v<version>` tag and normal GitHub Release in
    [repository releases](https://github.com/mnemonic-bit/SmolSandbox/releases).
    The release title is `v<version>` and the release has GitHub-generated
