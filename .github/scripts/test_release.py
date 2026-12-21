@@ -900,16 +900,43 @@ class WorkflowTests(unittest.TestCase):
         expression = re.sub(r"!(?!=)", " not ", expression)
         return bool(eval(expression, {"__builtins__": {}}, {}))
 
-    def test_native_job_guard_excludes_prs_feature_refs_tags_and_failed_main_eligibility(self):
+    def test_native_job_guard_allows_supported_prs_and_preserves_push_rules(self):
         for event in ("push", "pull_request", "workflow_dispatch", "release"):
             for ref in ("refs/heads/main", "refs/heads/develop", "refs/heads/feature", "refs/tags/v0.11.0", "refs/pull/1/merge"):
                 for eligibility in ("success", "failure", "skipped", "cancelled"):
-                    with self.subTest(event=event, ref=ref, eligibility=eligibility):
-                        expected = event in ("push", "workflow_dispatch") and ref in ("refs/heads/main", "refs/heads/develop")
-                        if event == "push" and ref == "refs/heads/main":
-                            expected = expected and eligibility == "success"
-                        self.assertEqual(self.guard("native", event, ref, eligibility), expected)
+                    for base in ("main", "develop", "feature"):
+                        with self.subTest(event=event, ref=ref, eligibility=eligibility, base=base):
+                            if event == "pull_request":
+                                expected = base in ("main", "develop")
+                            elif event == "push" and ref == "refs/heads/main":
+                                expected = eligibility == "success"
+                            else:
+                                expected = event in ("push", "workflow_dispatch") and ref in ("refs/heads/main", "refs/heads/develop")
+                            self.assertEqual(self.guard("native", event, ref, eligibility, base=base), expected)
         self.assertFalse(self.guard("native", "push", "refs/heads/main", "success", cancelled=True))
+        self.assertFalse(self.guard("native", "pull_request", "refs/pull/1/merge", cancelled=True))
+
+    def test_native_validation_reports_only_on_supported_prs_and_fails_unless_matrix_succeeds(self):
+        job = self.jobs["native-validation"]
+        self.assertIn("name: Native validation", job)
+        self.assertIn("needs: [native]", job)
+        self.assertIn("always()", job)
+        self.assertIn("NATIVE_RESULT: ${{ needs.native.result }}", job)
+        script = textwrap.dedent(job.split("        run: |\n", 1)[1])
+        for result in ("success", "failure", "skipped", "cancelled"):
+            for event in ("push", "pull_request", "workflow_dispatch", "release"):
+                for base in ("main", "develop", "feature"):
+                    with self.subTest(event=event, base=base, result=result):
+                        expected = event == "pull_request" and base in ("main", "develop")
+                        self.assertEqual(self.guard("native-validation", event, "refs/pull/1/merge", native=result, base=base), expected)
+            with self.subTest(result=result):
+                completed = subprocess.run(
+                    ["bash", "-e", "-c", script],
+                    env=dict(os.environ, NATIVE_RESULT=result),
+                    capture_output=True,
+                    check=False,
+                )
+                self.assertEqual(completed.returncode, 0 if result == "success" else 1)
 
     def test_release_guard_requires_main_push_and_all_validation_success(self):
         for event in ("push", "pull_request", "workflow_dispatch", "release"):
@@ -937,7 +964,7 @@ class WorkflowTests(unittest.TestCase):
     def test_trigger_branches_pr_activities_and_permission_scopes(self):
         triggers = self.workflow.split("permissions:\n", 1)[0]
         self.assertRegex(triggers, r"push:\n    branches: \[main, develop\]")
-        self.assertRegex(triggers, r"pull_request:\n    branches: \[main\]")
+        self.assertRegex(triggers, r"pull_request:\n    branches: \[main, develop\]")
         self.assertIn("types: [opened, reopened, synchronize, edited, ready_for_review]", triggers)
         for excluded in ("paths:", "tags:", "pull_request_target", "concurrency:"):
             self.assertNotIn(excluded, self.workflow)

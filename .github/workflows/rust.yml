@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, develop]
   pull_request:
-    branches: [main]
+    branches: [main, develop]
     types: [opened, reopened, synchronize, edited, ready_for_review]
   workflow_dispatch:
 
@@ -550,10 +550,12 @@ jobs:
     needs: [release-eligibility]
     if: >-
       ${{ always() && !cancelled() &&
-          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-          (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') &&
-          (!(github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-           needs.release-eligibility.result == 'success') }}
+          ((github.event_name == 'pull_request' &&
+            (github.base_ref == 'main' || github.base_ref == 'develop')) ||
+           ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+            (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') &&
+            (!(github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+             needs.release-eligibility.result == 'success'))) }}
     strategy:
       fail-fast: false
       matrix:
@@ -677,6 +679,21 @@ jobs:
           path: release-assets/*.zip
           if-no-files-found: error
           overwrite: true
+
+  native-validation:
+    name: Native validation
+    needs: [native]
+    if: >-
+      ${{ always() && github.event_name == 'pull_request' &&
+          (github.base_ref == 'main' || github.base_ref == 'develop') }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require all native jobs to succeed
+        env:
+          NATIVE_RESULT: ${{ needs.native.result }}
+        run: |
+          echo "Native matrix result: $NATIVE_RESULT"
+          test "$NATIVE_RESULT" = success
 
   release:
     needs: [release-eligibility, native]

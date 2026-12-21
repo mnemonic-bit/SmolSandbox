@@ -1,6 +1,6 @@
 [package]
 name = "smolsandbox"
-version = "0.17.2"
+version = "0.17.3"
 edition = "2021"
 description = "Persistent coding-agent sandboxes through SmolVM"
 license = "MIT"
