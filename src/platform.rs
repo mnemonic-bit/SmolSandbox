@@ -156,7 +156,7 @@ impl FileLock {
     pub fn acquire(path: &Path) -> Result<Self> {
         Self::acquire_timeout(path, Duration::from_secs(60))
     }
-    fn acquire_timeout(path: &Path, timeout: Duration) -> Result<Self> {
+    pub(crate) fn acquire_timeout(path: &Path, timeout: Duration) -> Result<Self> {
         private_dir(path.parent().context("lock has no parent directory")?)?;
         let file = OpenOptions::new()
             .read(true)

@@ -13,6 +13,7 @@ pub enum Profile {
     Claude,
     OpenCode,
     Hermes,
+    T3Code,
 }
 impl Profile {
     pub fn parse(value: &str) -> Result<Self> {
@@ -21,7 +22,10 @@ impl Profile {
             "claude" => Ok(Self::Claude),
             "opencode" => Ok(Self::OpenCode),
             "hermes" => Ok(Self::Hermes),
-            _ => bail!("unsupported harness {value:?}; select claude, codex, opencode, or hermes"),
+            "t3code" => Ok(Self::T3Code),
+            _ => bail!(
+                "unsupported harness {value:?}; select claude, codex, opencode, hermes, or t3code"
+            ),
         }
     }
     pub fn id(self) -> &'static str {
@@ -30,6 +34,7 @@ impl Profile {
             Self::Claude => "claude",
             Self::OpenCode => "opencode",
             Self::Hermes => "hermes",
+            Self::T3Code => "t3code",
         }
     }
     pub fn display_name(self) -> &'static str {
@@ -38,6 +43,7 @@ impl Profile {
             Self::Claude => "Claude",
             Self::OpenCode => "OpenCode",
             Self::Hermes => "Hermes Agent",
+            Self::T3Code => "T3 Code",
         }
     }
     pub fn guest_home(self) -> &'static str {
@@ -46,6 +52,7 @@ impl Profile {
             Self::Claude => "/root/.claude",
             Self::OpenCode => "/root/.local/share/opencode",
             Self::Hermes => "/root/.hermes",
+            Self::T3Code => "/home/smolsbx/.smolsandbox-state",
         }
     }
     pub fn seed_path(self) -> &'static str {
@@ -54,6 +61,7 @@ impl Profile {
             Self::Claude => "/opt/claude-home",
             Self::OpenCode => "/opt/opencode-home",
             Self::Hermes => "/opt/hermes-home",
+            Self::T3Code => "/opt/codex-home",
         }
     }
     pub fn launch(self) -> Vec<OsString> {
@@ -62,6 +70,7 @@ impl Profile {
             Self::Claude => &["env", "CLAUDE_CONFIG_DIR=/root/.claude", "claude"],
             Self::OpenCode => &["opencode"],
             Self::Hermes => &["hermes"],
+            Self::T3Code => &["/usr/local/bin/smolsbx-t3-start"],
         };
         args.iter().map(OsString::from).collect()
     }
@@ -77,6 +86,7 @@ impl Profile {
             ],
             Self::OpenCode => &["opencode", "auth", "login"],
             Self::Hermes => &["hermes", "setup"],
+            Self::T3Code => return None,
         };
         Some(args.iter().map(OsString::from).collect())
     }
@@ -88,6 +98,9 @@ impl Profile {
             Self::Codex => "Run smolsbx login for Codex device authentication.",
             Self::OpenCode => "Run smolsbx login to select and authenticate a provider.",
             Self::Hermes => "Run smolsbx login to configure Hermes Agent with hermes setup.",
+            Self::T3Code => {
+                "Start the workspace with --port 3773, pair the browser and configure Codex."
+            }
         }
     }
     pub fn login_hosts(self) -> Vec<&'static str> {
@@ -109,6 +122,7 @@ impl Profile {
                 "github.com",
                 "api.github.com",
             ],
+            Self::T3Code => vec![],
             Self::Hermes => vec![
                 "hermes-agent.nousresearch.com",
                 "portal.nousresearch.com",
@@ -124,6 +138,7 @@ impl Profile {
             Self::Claude => include_str!("../templates/claude.smlbx"),
             Self::OpenCode => include_str!("../templates/opencode.smlbx"),
             Self::Hermes => include_str!("../templates/hermes.smlbx"),
+            Self::T3Code => include_str!("../templates/t3code.smlbx"),
         }
     }
 }
@@ -291,6 +306,15 @@ impl Config {
         let locks_dir = home.join("locks");
         let harness_home = if definition.profile == Profile::Codex {
             component_path("CODEX_HOME_DIR", home.join("codex-home"), &cwd)
+        } else if definition.profile == Profile::T3Code {
+            home.join("harness-home")
+                .join("t3code")
+                .join(crate::domain::hash_bytes(
+                    workspace
+                        .to_str()
+                        .context("workspace path is not UTF-8")?
+                        .as_bytes(),
+                ))
         } else {
             home.join("harness-home").join(definition.profile.id())
         };
@@ -445,6 +469,8 @@ pub fn create_config(harness: &str, file: Option<&Path>) -> Result<PathBuf> {
     );
     if file.is_some() {
         println!("Select this path with --smolfile when running build or start.");
+    } else if profile == Profile::T3Code {
+        println!("Next: smolsbx build\nThen: smolsbx start --port 3773");
     } else {
         println!("Next: smolsbx build\nThen: smolsbx start");
     }
@@ -477,12 +503,57 @@ mod tests {
         }
     }
     #[test]
+    fn t3code_template_has_pinned_runtime_and_managed_policy() {
+        let definition = Definition::parse(
+            PathBuf::from("t3code.smlbx"),
+            Profile::T3Code.template().as_bytes().to_vec(),
+        )
+        .unwrap();
+        assert_eq!(definition.profile, Profile::T3Code);
+        assert!(definition
+            .allow_hosts
+            .contains(&"api.openai.com".to_owned()));
+        assert!(definition
+            .allow_hosts
+            .contains(&"release-assets.githubusercontent.com".to_owned()));
+        let document: toml::Value = toml::from_str(Profile::T3Code.template()).unwrap();
+        let init = document["dev"]["init"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|command| command.as_str().unwrap())
+            .collect::<Vec<_>>()
+            .join("\n");
+        for required in [
+            "@openai/codex@0.171.0",
+            "t3-0.1.18-linux-",
+            "f0e117ca1fd9319a6161db432f99db7f51ef26d59e1efdb5dd3001eab97f75b2",
+            "2ca70437fa3e5ab01db0c9f97a8d4a8e9cd5f774815522816536f1ba6ed09bb5",
+            "gh_2.83.2_linux_",
+            "sha256sum -c",
+            "\"allowedDrivers\":[\"codex\"]",
+            "\"binaryPath\":\"/usr/bin/codex\"",
+            "T3CODE_TELEMETRY_ENABLED=false",
+            "cli_auth_credentials_store",
+            "--base-url",
+            "--ttl 5m",
+        ] {
+            assert!(
+                init.contains(required),
+                "missing provisioning requirement {required}"
+            );
+        }
+        assert!(Profile::T3Code.login().is_none());
+    }
+
+    #[test]
     fn every_template_bounds_ruff_downloads_and_preserves_python_pins() {
         for profile in [
             Profile::Codex,
             Profile::Claude,
             Profile::OpenCode,
             Profile::Hermes,
+            Profile::T3Code,
         ] {
             let document: toml::Value = toml::from_str(profile.template()).unwrap();
             let commands: Vec<_> = document["dev"]["init"]
@@ -497,7 +568,8 @@ mod tests {
                 "pipx install debugpy==1.8.22",
                 "PIP_DEFAULT_TIMEOUT=120 PIP_RETRIES=10 timeout --verbose --kill-after=10s 300s pipx install ruff==0.17.5",
             ] {
-                assert!(commands.contains(&command), "{profile:?}: missing {command}");
+                let expected = if profile == Profile::T3Code { command.replace("pipx install", "env PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/opt/pipx-bin pipx install") } else { command.to_owned() };
+                assert!(commands.contains(&expected.as_str()), "{profile:?}: missing {expected}");
             }
             assert_eq!(
                 commands
@@ -623,6 +695,7 @@ mod tests {
             Profile::Claude,
             Profile::OpenCode,
             Profile::Hermes,
+            Profile::T3Code,
         ] {
             let document: toml::Value = toml::from_str(profile.template()).unwrap();
             assert_eq!(document["image"].as_str(), Some("debian:trixie-slim"));
@@ -693,7 +766,14 @@ mod tests {
                 "docker compose version",
                 "docker run --rm docker.io/library/alpine echo nested-podman-via-docker-ok",
             ] {
-                assert!(commands.contains(&command), "missing init command: {command}");
+                let expected = if profile == Profile::T3Code {
+                    command.replace("dotnet tool install -g", "dotnet tool install --tool-path /opt/dotnet-tools")
+                        .replace("pipx install", "env PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/opt/pipx-bin pipx install")
+                        .replace("DEBIAN_FRONTEND=noninteractive playwright install", "PLAYWRIGHT_BROWSERS_PATH=/opt/playwright DEBIAN_FRONTEND=noninteractive playwright install")
+                        .replace("python3 -m playwright install", "PLAYWRIGHT_BROWSERS_PATH=/opt/playwright python3 -m playwright install")
+                        .replace("rustc --version", "export RUSTUP_HOME=/opt/rustup; rustc --version")
+                } else { command.to_owned() };
+                assert!(commands.contains(&expected.as_str()), "missing init command: {expected}");
             }
             for installer in [
                 "https://sh.rustup.rs -o /tmp/rustup-init.sh",
@@ -980,6 +1060,7 @@ from_env = 'OPENAI_API_KEY'
             Profile::Claude,
             Profile::OpenCode,
             Profile::Hermes,
+            Profile::T3Code,
         ] {
             let bytes = format!("# codex-sandbox-harness: {}\n{body}", profile.id()).into_bytes();
             let definition = Definition::parse("retained.smlbx".into(), bytes.clone()).unwrap();

@@ -1191,3 +1191,29 @@ working tree was `af1e3f1b996cbe1b2752a91d76e10707e30be91b`, based on
 
 Native macOS and Windows verification and real SmolVM guest checks remain
 pending for this correction.
+
+
+## Feature 0024 implementation validation: 2026-12-30
+
+Version `0.18.0` adds the T3 Code profile and retains machine creation policy
+revision `7`. The tested implementation working tree is based on
+`0f0cd8e9b4ede5925e7f078bcdc854ae09d6840e`, with aggregate software source
+SHA-256 `eb0e494861188821ba998dc1313d05bc00514d79a3138d7b15e37f4669b4f891`.
+All seven independent Rust checks exited 0 on native Linux x86-64 with Rust
+and Cargo `1.100.0`. The test suites passed 170 tests without `test-adapter`
+and 256 with `test-adapter`. The baseline-independence check executed 11
+compiled test executables per configuration with an empty `PATH`.
+
+Official Linux x86-64 and ARM64 T3 Code and GitHub CLI archive checksums
+passed. The x86-64 upstream T3 Code executable passed isolated nonroot host
+readiness, project registration, native pairing URL structure, restart,
+managed policy inspection and graceful shutdown checks. The pinned Codex
+CLI independently responded to an unauthenticated app-server initialization
+request. These observations used a host network namespace and local storage.
+
+The implementation environment has no SmolVM executable or `/dev/kvm`.
+Real guest provisioning, mount ownership, rootless tool execution, browser
+pairing and PTY operation, Codex authentication and session resume, SQLite WAL
+persistence and the native virtualization matrix remain pending. Feature 0024
+requires those observations before `Implemented` status. Windows ARM64
+remains offline-only. See [Feature 0024 validation](feature-0024-validation.md).
