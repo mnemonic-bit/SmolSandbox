@@ -1261,3 +1261,48 @@ diff scope. AC-04 is `inconclusive` because all seven local Rust checks passed
 and native CI remains pending. Native Linux ARM64 and macOS ARM64 CI and
 real SmolVM guest checks remain pending. See the [native workflow](../.github/workflows/rust.yml)
 and [Feature 0024 follow-up](feature-0024-validation.md#bug-0012-follow-up-2026-12-31).
+
+## Bug 0013 investigation — 2026-12-31
+
+The [Bug 0013 report](../BUGS/bug-0013-t3code-netavark-cannot-execute-nft.md)
+records a T3 Code startup failure reported by a user, the likely omission of
+the guest `nftables` package, and a prerequisite review against upstream T3
+Code `v0.1.18`. Source baseline `da7f4dea0a94e914e31165090932a0de17cb9864`
+uses package `0.18.1`. Offline T3 Code definition generation `passed` and
+matched the embedded template. A disposable `start` exited `1` at SmolVM
+discovery. Reproduction of the Netavark error, fresh guest provisioning,
+and the T3 Code browser, terminal, and Codex session checks are `not_run`.
+
+## Bug 0013 fix validation (2026-12-31)
+
+Version `0.18.2` explicitly installs `nftables` alongside Podman in all five
+templates. The T3 Code nonroot launcher and nonroot provisioning smoke test
+include `/usr/sbin` on `PATH`. The smoke test runs `nft --version` before
+the nested container check. The machine-creation revision is `7`.
+
+The versioning and lifecycle policy review `passed`. Both Cargo entries
+advance to `0.18.2`, and the definition bytes select the new base generation.
+Host paths in exact assertions are not applicable because the change
+affects guest package installation and executable lookup.
+
+The local working tree is based on
+`da7f4dea0a94e914e31165090932a0de17cb9864`. Checks ran on Linux x86-64 with
+Rust `1.100.0`.
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| Debian package and executable lookup | `passed` | In a disposable `debian:trixie-slim` container, APT simulations omitted `nftables` for all five original package commands and selected it for all five corrected commands. After explicitly installing `nftables`, the old launcher PATH gave exit 127 and the new PATH printed `nftables v1.1.3`. |
+| Template generation and adoption | `passed` | With `smolsbx 0.18.2`, `create-config` generated the corrected bytes for all five profiles. `update-config` upgraded each stock v0.18.1 LF and CRLF definition and refused a customized copy without altering it. See [v0.18.1 release evidence](feature-0023-template-history.md#v0181-verification). |
+| T3 Code provisioning shell syntax | `passed` | `bash -n` accepted every command in the parsed `[dev].init` array. |
+| Native CI | `not_run` | The fix has no tested commit or run on Linux ARM64, macOS ARM64, Windows x86-64, or Windows ARM64. |
+| SmolVM guest | `not_run` | The environment has no SmolVM executable or `/dev/kvm`. Fresh provisioning, both nested Podman smoke commands, T3 Code pairing, browser terminal execution, and an authenticated Codex turn remain pending. |
+
+| Rust command | Result |
+| --- | --- |
+| `cargo fmt --all -- --check` | `passed` (exit 0) |
+| `cargo clippy --locked --all-targets -- -D warnings` | `passed` (exit 0) |
+| `cargo clippy --locked --features test-adapter --all-targets -- -D warnings` | `passed` (exit 0) |
+| `cargo test --locked --all-targets` | `passed` (170 tests) |
+| `cargo test --locked --features test-adapter --all-targets` | `passed` (256 tests) |
+| `cargo build --locked --release --bin smolsbx` | `passed` (`smolsbx 0.18.2`) |
+| `cargo run --locked --example check_baseline_independence` | `passed` (11 compiled test executables per configuration with empty `PATH`) |

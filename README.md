@@ -11,68 +11,35 @@
 [![Download smolsbx for Windows x86-64 (ZIP)](assets/badges/download-windows-x86-64.svg)](https://github.com/mnemonic-bit/SmolSandbox/releases/latest/download/smolsbx-x86_64-pc-windows-msvc.zip)
 [![Download smolsbx for Windows ARM64 (ZIP)](assets/badges/download-windows-arm64.svg)](https://github.com/mnemonic-bit/SmolSandbox/releases/latest/download/smolsbx-aarch64-pc-windows-msvc.zip)
 
-Open the [latest release](https://github.com/mnemonic-bit/SmolSandbox/releases/latest)
-to see available binaries. Extract the ZIP for your operating system and
-architecture, then copy `smolsbx` or `smolsbx.exe` to a directory on `PATH`.
-The direct download buttons require the first normal release with stable
-asset names, introduced in version `0.13.0`. The Windows ARM64 button requires
-the first normal release containing the fifth ZIP, introduced in version
-`0.15.0`; until publication, the latest release may contain only four ZIPs.
-Earlier releases use versioned filenames; download those ZIPs from the release
-page.
+Run Claude, Codex, OpenCode, Hermes Agent, or T3 Code in a persistent SmolVM sandbox
+with `smolsbx`.
+The Rust executable embeds the five configuration templates. Workspace files
+are mounted into the guest, while each harness keeps its own persistent state.
 
 The Windows ARM64 executable supports help, version, and configuration
 generation without SmolVM. Windows ARM64 sandbox creation and guest execution
 remain unsupported; virtualization preflight rejects that host before lifecycle
 mutation.
 
-Release shows the latest published normal GitHub Release. Pre-release shows
-the committed version on `develop`, even while validation is pending or failed;
-the build badge reports validation separately. The version badges use the same
-sources on every branch and may show equal versions after publication.
-Badge caching can delay updates; the linked release and manifest are the
-authoritative sources. Pre-release creates no tag or GitHub prerelease.
-See the [release procedure](RUST-APPLICATION.md#github-releases) for publishing
-and recovery.
+## Prerequisites
 
-Run Claude, Codex, OpenCode, Hermes Agent, or T3 Code in a persistent SmolVM sandbox
-with `smolsbx`.
-The Rust executable embeds the five configuration templates. Workspace files
-are mounted into the guest, while each harness keeps its own persistent state.
+1. **`smolsbx`.** Download the ZIP for your operating system and CPU architecture
+   from the [SmolSandbox releases page](https://github.com/mnemonic-bit/SmolSandbox/releases/latest).
+   Extract `smolsbx` (`smolsbx.exe` on Windows) to a directory on `PATH`.
+   For T3 Code, run `smolsbx create-config --help` and check that `t3code` is
+   listed. If it is missing, [build from this checkout](#build-or-copy-the-executable)
+   with a Rust toolchain from [rustup](https://rustup.rs/).
+2. **SmolVM.** Install SmolVM separately and make `smolvm` (`smolvm.exe` on
+   Windows) available on `PATH`. Follow the
+   [SmolVM installation instructions](https://github.com/smol-machines/smolvm#install).
+3. **Hardware virtualization.** On Linux (x86-64 or ARM64), enable KVM and
+   make sure your user can read and write `/dev/kvm`. On Apple Silicon macOS,
+   use the built-in Hypervisor.framework. On Windows x86-64, enable the
+   Windows Hypervisor Platform optional feature. See the
+   [host requirements](RUST-APPLICATION.md#executable-and-host-requirements).
 
-## Build or copy the executable
-
-Building from this checkout requires a Rust toolchain:
-
-```text
-cargo build --locked --release --bin smolsbx
-```
-
-Copy `target/release/smolsbx` to a directory on `PATH`. On Windows, copy
-`target/release/smolsbx.exe`. A copied executable needs no checkout,
-adjacent templates, host Bash/Python, host harness installation, or Rust
-toolchain. Guest provisioning still uses the commands in the selected template.
-
-Alternatively, install the command from this checkout:
-
-```text
-cargo install --locked --path . --bin smolsbx
-```
-
-If you previously used the `smolsandbox` command, update scripts and shell
-aliases to invoke `smolsbx`. Existing `.smolsandbox` definitions, credentials,
-and machines remain available. See [command migration](RUST-APPLICATION.md#command-migration)
-for the retained state paths and installation behavior.
-
-Install [SmolVM](https://github.com/smol-machines/smolvm#install) separately.
-The application does not install or bundle SmolVM. CLI downloads cover Linux
-x86-64 and ARM64, macOS ARM64, and Windows x86-64 and ARM64. Sandbox hosts require
-Linux x86-64 or ARM64 with KVM, macOS ARM64 with Hypervisor.framework, or Windows
-x86-64 with Windows Hypervisor Platform. Windows ARM64 has no supported sandbox
-runtime.
-See [host requirements and validation scope](RUST-APPLICATION.md#executable-and-host-requirements)
-for native prerequisites and the distinction between mocked and real guest
-validation.
+Run `smolsbx --version` and `smolvm --version` to confirm both commands are
+available before building a sandbox.
 
 ## First use
 
@@ -110,13 +77,18 @@ precedence, whole-file selection, and explicit template adoption.
 
 ## T3 Code browser workflow
 
-Create a T3 Code definition and explicitly publish the server port.
+Create `t3code.smlbx` alongside your user-level `default.smlbx`. Replace
+`/path/to/project` with your project directory.
 
-```text
-smolsbx create-config --harness t3code
-smolsbx build /path/to/project
-smolsbx start --port 3773 /path/to/project
+```bash
+smolsbx create-config --harness t3code --smolfile "$HOME/.smolsandbox/t3code.smlbx"
+smolsbx build --smolfile "$HOME/.smolsandbox/t3code.smlbx" /path/to/project
+smolsbx start --smolfile "$HOME/.smolsandbox/t3code.smlbx" --port 3773 /path/to/project
 ```
+
+If `t3code.smlbx` already exists at that path, start with `build`.
+Passing just `--smolfile t3code.smlbx` to `create-config` writes to the
+current directory. Omitting `--smolfile` targets `~/.smolsandbox/default.smlbx`.
 
 Open the pairing URL printed by the foreground invocation in your host
 browser. Pair the browser, select the registered project, configure Codex,
@@ -296,6 +268,40 @@ smolsbx purge
 smolsbx purge --force
 smolsbx purge --force-all
 ```
+
+## Build or copy the executable
+
+Building from this checkout requires a Rust toolchain:
+
+```text
+cargo build --locked --release --bin smolsbx
+```
+
+Copy `target/release/smolsbx` to a directory on `PATH`. On Windows, copy
+`target/release/smolsbx.exe`. A copied executable needs no checkout,
+adjacent templates, host Bash/Python, host harness installation, or Rust
+toolchain. Guest provisioning still uses the commands in the selected template.
+
+Alternatively, install the command from this checkout:
+
+```text
+cargo install --locked --path . --bin smolsbx
+```
+
+If you previously used the `smolsandbox` command, update scripts and shell
+aliases to invoke `smolsbx`. Existing `.smolsandbox` definitions, credentials,
+and machines remain available. See [command migration](RUST-APPLICATION.md#command-migration)
+for the retained state paths and installation behavior.
+
+Install [SmolVM](https://github.com/smol-machines/smolvm#install) separately.
+The application does not install or bundle SmolVM. CLI downloads cover Linux
+x86-64 and ARM64, macOS ARM64, and Windows x86-64 and ARM64. Sandbox hosts require
+Linux x86-64 or ARM64 with KVM, macOS ARM64 with Hypervisor.framework, or Windows
+x86-64 with Windows Hypervisor Platform. Windows ARM64 has no supported sandbox
+runtime.
+See [host requirements and validation scope](RUST-APPLICATION.md#executable-and-host-requirements)
+for native prerequisites and the distinction between mocked and real guest
+validation.
 
 ## Operating reference and project status
 
