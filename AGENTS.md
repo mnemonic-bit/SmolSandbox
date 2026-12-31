@@ -73,6 +73,29 @@ historical shell/Python baseline and executes compiled tests with an empty
 [rust.yml](.github/workflows/rust.yml); cross-compilation does not establish
 native execution or real guest behavior.
 
+## Minimum review checklist
+
+For every code review, check which items apply to the diff. In the review
+report, give each applicable item a result (`passed`, `failed`, `not_run`,
+or `inconclusive`) and cite the evidence or name the missing check. Record
+`Not applicable` with a brief reason for other items.
+
+- **Versioning and lifecycle policy.** Check the Cargo version entries,
+  machine-creation revision, and regression expectations against the rules
+  above when the diff changes software or machine-creation policy.
+- **Host paths in exact assertions.** If the diff changes a host path used
+  in an exact argument, metadata string, or identity hash, trace its spelling
+  from construction to comparison. Check that fixtures build expected host
+  paths independently, joining one directory component at a time. Check
+  that assertions preserve exact strings and guest mount targets use Linux
+  separators. See [Bug 0009](BUGS/bug-0009-windows-identity-metadata-path-separators.md).
+- **Native test evidence.** If the diff changes platform-sensitive behavior
+  or assertions, check execution on the affected targets in the native CI
+  matrix. For host path spelling, check the `test-adapter` job on Windows
+  x86-64 and ARM64. Cite the tested SHA, target, and run link. Record
+  `not_run` for a target with no execution and `inconclusive` when the
+  evidence is insufficient to determine its result.
+
 ## Historical baseline and cutover evidence
 
 The shell/Python baseline and its tests were removed in commit

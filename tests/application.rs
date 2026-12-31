@@ -169,7 +169,7 @@ fn usage_errors_do_not_create_state_or_call_smolvm() {
 
 #[test]
 fn every_template_is_offline_and_no_clobber() {
-    for harness in ["claude", "codex", "opencode", "hermes"] {
+    for harness in ["claude", "codex", "opencode", "hermes", "t3code"] {
         let f = Fixture::new();
         let output = f
             .command()
@@ -196,7 +196,7 @@ fn every_template_is_offline_and_no_clobber() {
 
 #[test]
 fn named_configuration_uses_invocation_directory_without_changing_default_or_permissions() {
-    for harness in ["claude", "codex", "opencode", "hermes"] {
+    for harness in ["claude", "codex", "opencode", "hermes", "t3code"] {
         let f = Fixture::new();
         #[cfg(unix)]
         {
@@ -937,6 +937,143 @@ mod lifecycle {
                 .unwrap();
             assert_eq!(output.status.code(), Some(1));
         }
+    }
+
+    #[test]
+    fn t3code_requires_explicit_ports_and_uses_workspace_state() {
+        let f = Fixture::new();
+        f.configure("t3code");
+        for args in [
+            vec!["login"],
+            vec!["start"],
+            vec!["start", "--port", "3774"],
+            vec!["start", "--port", "3773", "--", "serve"],
+        ] {
+            assert!(!f.run(&args).status.success());
+            assert!(f.log().is_empty());
+        }
+        assert_ok(&f.run(&["build"]));
+        let original_machine = workspace_machine(&f);
+        assert!(!f.log().contains("SmolSandbox.kind=login"));
+        f.clear_log();
+        let output = f
+            .command()
+            .env("OPENAI_API_KEY", "private-never-print-this")
+            .args(["start", "--t3-port", "3774", "--port", "3774"])
+            .output()
+            .unwrap();
+        assert_ok(&output);
+        let log = f.log();
+        assert!(
+            log.contains("/home/smolsbx/.smolsandbox-state")
+                || f.inventory().iter().any(|machine| machine
+                    .to_string()
+                    .contains("/home/smolsbx/.smolsandbox-state"))
+        );
+        assert!(log.contains("/usr/local/bin/smolsbx-t3-start 3774"));
+        assert!(log.contains("--secret-env OPENAI_API_KEY=OPENAI_API_KEY"));
+        assert!(!log.contains("private-never-print-this"));
+        let current_machine = workspace_machine(&f);
+        assert_eq!(current_machine["name"], original_machine["name"]);
+        assert_eq!(current_machine["labels"], original_machine["labels"]);
+        let listing = f.run(&["list", "--format", "json"]);
+        assert_ok(&listing);
+        let report: Value = serde_json::from_slice(&listing.stdout).unwrap();
+        assert!(report["machines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|machine| machine["harness"] == "t3code"
+                && machine["metadata_status"] == "complete"));
+        let nonloopback = f
+            .command()
+            .env("SMOLVM_PUBLISH_ADDR", "0.0.0.0")
+            .args(["start", "--port", "3773"])
+            .output()
+            .unwrap();
+        assert!(!nonloopback.status.success());
+    }
+
+    #[test]
+    fn t3code_excludes_overlapping_servers_and_refuses_a_running_previous_machine() {
+        let f = Fixture::new();
+        f.configure("t3code");
+        assert_ok(&f.run(&["build"]));
+        let ready = f.root.path().join("t3-exec.ready");
+        let mut first = ChildGuard::spawn(
+            f.command()
+                .env("SMOLVM_TEST_EXEC_SLEEP_MS", "2500")
+                .env("SMOLVM_TEST_EXEC_READY", &ready)
+                .args(["start", "--port", "3773"]),
+            None,
+        );
+        first.wait_for(&ready);
+        let second = f
+            .command()
+            .env("CODEX_MACHINE", "alternate-machine")
+            .args(["start", "--t3-port", "3774", "--port", "3774"])
+            .output()
+            .unwrap();
+        assert!(!second.status.success());
+        assert!(String::from_utf8_lossy(&second.stderr).contains("active session"));
+        assert_ok(&first.finish());
+        let mut inventory = f.inventory();
+        for machine in &mut inventory {
+            if machine["name"]
+                .as_str()
+                .unwrap()
+                .starts_with("codex-workspace-")
+            {
+                machine["state"] = json!("running");
+            }
+        }
+        f.set_inventory(&inventory);
+        f.clear_log();
+        let retry = f.run(&["start", "--port", "3773"]);
+        assert!(!retry.status.success());
+        assert!(String::from_utf8_lossy(&retry.stderr).contains("exclusive T3 Code state use"));
+        assert!(!f.log().contains("machine exec"));
+        assert!(!f.log().contains("machine delete"));
+
+        let mut incomplete = inventory.clone();
+        for machine in &mut incomplete {
+            if machine["name"]
+                .as_str()
+                .unwrap()
+                .starts_with("codex-workspace-")
+            {
+                machine["name"] = json!("orphaned-override");
+                let labels = machine["labels"].as_object_mut().unwrap();
+                labels.remove("SmolSandbox.kind");
+                labels.remove("SmolSandbox.machine-inputs");
+            }
+        }
+        f.set_inventory(&incomplete);
+        f.clear_log();
+        let retry = f.run(&["start", "--port", "3773"]);
+        assert!(!retry.status.success());
+        assert!(String::from_utf8_lossy(&retry.stderr).contains("exclusive T3 Code state use"));
+        assert!(!f.log().contains("machine exec"));
+
+        for machine in &mut inventory {
+            if machine["name"]
+                .as_str()
+                .unwrap()
+                .starts_with("codex-workspace-")
+            {
+                machine["state"] = json!("stopped");
+                machine["labels"]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("SmolSandbox.machine-inputs");
+            }
+        }
+        f.set_inventory(&inventory);
+        f.clear_log();
+        let retry = f.run(&["start", "--port", "3773"]);
+        assert!(!retry.status.success());
+        assert!(String::from_utf8_lossy(&retry.stderr).contains("ownership and state mount"));
+        assert!(!f.log().contains("machine exec"));
     }
 
     #[test]

@@ -3,7 +3,7 @@
 This is the authoritative operating reference for the Rust `smolsandbox`
 application, invoked with `smolsbx`. Start with the
 [README first-use sequence](README.md#first-use).
-The application supports Claude, Codex, OpenCode, and Hermes Agent through
+The application supports Claude, Codex, OpenCode, Hermes Agent, and T3 Code through
 complete user-owned Smolfile definitions and a separately installed SmolVM.
 
 The Rust documentation reflects source removal in commit
@@ -101,7 +101,7 @@ Generate one complete definition without network access or SmolVM:
 smolsbx create-config --harness codex
 ```
 
-The command accepts exactly `claude`, `codex`, `opencode`, and `hermes`.
+The command accepts exactly `claude`, `codex`, `opencode`, `hermes`, and `t3code`.
 Each embedded template installs development tools and one harness in the
 guest. The default destination is `~/.smolsandbox/default.smlbx`.
 Creation is atomic and refuses to replace an existing destination, including
@@ -203,7 +203,7 @@ Changes to comments, whitespace, or line endings can produce an unrecognized
 digest. The command refuses an unrecognized definition and preserves its bytes.
 
 Use `reset-config` to restore shipped defaults for a customized definition or
-switch harnesses. Choose `claude`, `codex`, `opencode`, or `hermes`. Review the
+switch harnesses. Choose `claude`, `codex`, `opencode`, `hermes`, or `t3code`. Review the
 displayed path and target harness, then enter `y` or `yes` at the interactive
 prompt. Enter, a negative reply, or end of input cancels. Piped confirmation
 is refused. The command saves the original bytes to a unique sibling backup
@@ -290,6 +290,7 @@ The application uses these profile-specific commands and mounts:
 | Claude | `env CLAUDE_CONFIG_DIR=/root/.claude claude` | `env CLAUDE_CONFIG_DIR=/root/.claude claude auth login` | `/root/.claude` |
 | OpenCode | `opencode` | `opencode auth login` | `/root/.local/share/opencode` |
 | Hermes Agent | `hermes` | `hermes setup` | `/root/.hermes` |
+| T3 Code | `/usr/local/bin/smolsbx-t3-start PORT` | Browser Codex authentication | `/home/smolsbx/.smolsandbox-state` |
 
 Run `smolsbx login` after `build` to execute the selected authentication
 command. Login requires an existing current-generation login machine and
@@ -305,10 +306,63 @@ provider settings and credentials. Claude also supports `/login` within its
 interactive harness; OpenCode login selects a provider; Hermes login runs its
 setup workflow.
 
-For Codex workspace starts, a nonempty host `OPENAI_API_KEY` is passed by a
+For Codex and T3 Code workspace starts, a nonempty host `OPENAI_API_KEY` is passed by a
 SmolVM environment-variable secret reference. The value is never written into
 machine arguments or the definition. Other profiles do not receive Codex
 launch flags or that secret reference by default.
+
+### T3 Code workspaces
+
+T3 Code uses upstream 0.1.18, Codex CLI 0.171.0 and GitHub CLI 2.83.2.
+The server, browser terminal and Codex processes run under the guest account
+`smolsbx`. The dedicated account uses the UID and GID reported by the host
+state mount. The launcher checks write access before starting the server.
+A permissions mismatch fails startup. Resolve the host mount permissions
+before retrying.
+
+```text
+smolsbx create-config --harness t3code --smolfile t3code.smlbx
+smolsbx build --smolfile ./t3code.smlbx /path/to/project
+smolsbx start --smolfile ./t3code.smlbx --port 3773 /path/to/project
+```
+
+The required `--port` must equal the server port selected by `--t3-port`
+(default 3773). Additional explicitly published development ports are allowed.
+For concurrent workspaces, select distinct ports. A host or guest port
+collision fails startup. Host forwarding must use a loopback listener.
+The server listens inside the guest, waits for its environment endpoint,
+registers the mounted project, and prints a native five-minute pairing URL.
+Browser pairing grants guest access under the dedicated account. Revoke
+clients through the T3 Code authentication settings. Restart the server to
+obtain a fresh pairing link. Keep the invoking terminal open while using the
+web interface. Ctrl-C ends the invocation. The informational guest arguments
+`--help` and `--version` are supported with the required port selection.
+
+Use Codex device-code sign-in or API-key configuration in the paired browser.
+A nonempty host `OPENAI_API_KEY` can also supply a runtime secret reference.
+The precedence of stored login and an explicitly supplied key still requires
+verification with the pinned provider. Optional GitHub CLI sign-in can use
+`gh auth login` in the browser terminal. Use `--allow-host` to authorize any
+additional remote repository hosts required for your workflow.
+
+The host state directory is
+`~/.smolsandbox/harness-home/t3code/<canonical-workspace-path-sha256>/`.
+The guest exposes `t3/` as `T3CODE_HOME`, `codex/` as `CODEX_HOME`, `gh/` as
+`GH_CONFIG_DIR` and `gitconfig` as `GIT_CONFIG_GLOBAL`. State is private to the
+canonical workspace and survives machine removal and eligible replacement.
+Moving a checkout changes the digest. The previous directory remains at its
+original digest for user-managed recovery. Keep the server stopped during
+manual state recovery. If a previous launcher exited abruptly, inspect the
+related machine with `smolsbx list --all` and stop it before retrying. The host
+lock prevents overlapping starts for the same canonical workspace.
+
+Use local workspace threads in `/workspace/myrepo`. Managed Git worktrees,
+other provider drivers, cloud relay, desktop and mobile clients, streamed
+browser previews and background services are outside the initial support
+scope. Preserve existing worktree data when recovering or replacing machines.
+Native guest provisioning, browser pairing, provider operation, mount
+permissions, SQLite persistence and PTY compatibility remain pending in the
+[Feature 0024 validation record](FEATURES/feature-0024-validation.md).
 
 ## Lifecycle commands
 
@@ -870,10 +924,12 @@ documentation completion.
 ## GitHub releases
 
 The [Rust application validation workflow](.github/workflows/rust.yml) builds
-and tests only pushes to exact branch names `main` and `develop`. Feature
-branches receive no CI builds, including through pull requests into either
-branch. Pull requests into `main` run only the read-only check
-`Release version eligibility`. The check starts on `opened`, `reopened`,
+and tests pushes to `main` and `develop` and proposed merge commits for pull
+requests targeting either branch. Pushes to feature branches do not start
+the workflow. On pull requests, `Native validation` passes only when all
+five native matrix jobs succeed. Pull requests into `main` also run the
+read-only check `Release version eligibility`. Pull requests start validation
+on `opened`, `reopened`,
 `synchronize`, `edited`, and `ready_for_review` events, including draft PRs
 and pull requests that leave both version files unchanged. The check parses
 the proposed merge commit's `Cargo.toml` and `Cargo.lock` without building
@@ -895,10 +951,9 @@ The repository owner configures GitHub rules before enabling publication:
 2. Keep repository write access limited to the owner while the owner is the
    only intended merger. A pull-request requirement does not restrict which
    users can merge.
-3. Review required status checks. Remove requirements for per-PR native
-   builds, because pull requests no longer start those jobs. Preserve the
-   pull-request requirement while configuring checks for validation after
-   merges into `develop` and `main`.
+3. After the check appears, require the exact check `Native validation` for
+   `main` and `develop` instead of requiring individual matrix jobs. Select
+   GitHub Actions as the expected source.
 4. After the first metadata check appears, require the exact check
    `Release version eligibility` in a ruleset targeting only `main`. Select
    GitHub Actions as the expected source. Keep bypass permissions empty.
@@ -930,8 +985,9 @@ does not weaken rules, change repository access, or commit version changes.
    version, selected tag, and any conflicting tag or release URL. The check
    rejects an existing tag or release, including a draft. Resolve merge
    conflicts before expecting the proposed merge metadata check to pass.
-5. If eligibility passes and other branch rules permit merging, merge the
-   pull request. Wait for main eligibility and all five native jobs.
+5. If `Release version eligibility` and `Native validation` pass and other
+   branch rules permit merging, merge the pull request. Wait for main
+   eligibility and all five native jobs.
 6. Find the resulting `v<version>` tag and normal GitHub Release in
    [repository releases](https://github.com/mnemonic-bit/SmolSandbox/releases).
    The release title is `v<version>` and the release has GitHub-generated

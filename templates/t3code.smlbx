@@ -1,0 +1,453 @@
+# codex-sandbox-harness: t3code
+# Smolfile — Dev tools base image for smolvm (smol-machines/smolvm)
+# One declarative microVM: Debian 13 slim + Node 26 + Python 3 + Rust + .NET 10 SDK,
+# OpenAI Codex CLI, all installable Matt Pocock skills,
+# DeusData's codebase-memory-mcp, Podman + Buildah for nested containers,
+# and Playwright + per-stack dev/debug tooling for live web-app testing.
+#
+# smolsandbox embeds this build input. The definition has no host
+# volumes: the resulting artifact is self-contained, and each derived machine
+# gets its own mounts and network policy at `smolvm machine create --from`.
+#
+# Timezone: Europe/Berlin — see the preseed lines at the top of `init`.
+
+image = "debian:trixie-slim"
+cpus = 4
+memory = 8192            # MiB; elastic via virtio balloon. For installation this
+                         # is a good starting point
+storage = 20             # GiB; also holds nested Podman/Buildah layers.
+net = true               # required for the egress allowlist below
+workdir = "/workspace/myrepo"
+
+[network]
+# Everything the guest (and any container inside it) can ever reach.
+# Nested containers NAT through the guest's network stack, so they inherit
+# this allowlist too. Hosts marked "provisioning" are only needed by the init
+# commands; drop them after the first `machine create` for a tighter policy.
+#
+# Note on Playwright: it ADVERTISES downloads from cdn.playwright.dev, but
+# Chromium ("Chrome for Testing") builds are actually served from
+# storage.googleapis.com, and FFmpeg & friends are tried first from
+# playwright.download.prss.microsoft.com (fallback mirror: cdn.playwright.dev).
+# All three must be allowed or you get ENOTFOUND (non-fatal for mirrored
+# artifacts, fatal when there is no fallback).
+allow_hosts = [
+  "api.openai.com",                # Codex model access (API-key auth)
+  "auth.openai.com",               # ChatGPT subscription sign-in (OAuth flow)
+  "chatgpt.com",                   # ChatGPT backend (subscription-based Codex)
+  "api.nuget.org",                 # NuGet — dotnet restore + global tools
+  "globalcdn.nuget.org",           # NuGet package payload CDN
+  "registry.npmjs.org",            # npm
+  "sh.rustup.rs",                  # Rust installer (provisioning)
+  "static.rust-lang.org",          # Rust toolchains + components
+  "index.crates.io",               # Cargo sparse registry index
+  "static.crates.io",              # Cargo crate downloads
+  "crates.io",                     # Cargo registry API
+  "pypi.org",                      # pip index
+  "files.pythonhosted.org",        # pip wheels
+  "registry-1.docker.io",          # Docker Hub — podman pull / buildah
+  "auth.docker.io",                # Docker Hub auth
+  "production.cloudflare.docker.com", # Docker Hub layer CDN
+  "production.cloudfront.docker.com", # Docker Hub layer CDN (alternate)
+  "ghcr.io",                       # GitHub Container Registry API + auth
+  "pkg-containers.githubusercontent.com", # GitHub Container Registry layers
+  "mcr.microsoft.com",             # Microsoft artifacts (SQL Server container, etc.)
+  "dot.net",                       # .NET install script (provisioning)
+  "aka.ms",                        # .NET SDK release resolution (provisioning)
+  "builds.dotnet.microsoft.com",   # .NET SDK payloads (provisioning)
+  "ci.dot.net",                     # .NET SDK payload fallback (provisioning)
+  "cdn.playwright.dev",            # Playwright browser downloads (provisioning)
+  "storage.googleapis.com",        # Playwright Chrome-for-Testing builds (provisioning)
+  "playwright.download.prss.microsoft.com", # Playwright primary mirror (provisioning)
+  "github.com",                    # skills + codebase-memory-mcp (provisioning)
+  "api.github.com",                # release metadata / repo lookups (provisioning)
+  "raw.githubusercontent.com",     # setup scripts (provisioning)
+  "release-assets.githubusercontent.com", # GitHub release binaries (newer layout)
+  "objects.githubusercontent.com", # GitHub release binaries (older redirect layout)
+  "codeload.github.com",           # repo tarballs (provisioning)
+  "deb.debian.org",                # Debian apt + security updates (provisioning)
+  "deb.nodesource.com",            # Node 26 (provisioning)
+  # "playwright.azureedge.net",    # legacy Playwright CDN, older versions
+  # "quay.io",                     # add if you pull from Quay
+]
+
+# Optional: forward your HOST ssh-agent into the guest so `git pull/push`
+# over SSH works without copying private keys into the VM — the hypervisor
+# forwards the agent connection, keys never enter the guest.
+# [auth]
+# ssh_agent = true
+
+[dev]
+init = [
+  # --- Unattended apt: preseed tzdata answers BEFORE anything touches apt ---
+  # This is what stops the "Geographic area / city" dialog. For a different
+  # timezone, change Areas and Zones/<Area> (e.g. America + New_York).
+  "printf 'tzdata tzdata/Areas select Europe\\ntzdata tzdata/Zones/Europe select Berlin\\n' | debconf-set-selections",
+
+  # Toolchains: Python 3, git, ripgrep, Podman + Buildah, Docker-compatible
+  # command aliases, and extras. .NET 10 is installed below.
+  # DEBIAN_FRONTEND=noninteractive suppresses ALL debconf dialogs (tzdata,
+  # keyboard-configuration, console-setup, ...), not just tzdata.
+  "DEBIAN_FRONTEND=noninteractive apt-get update",
+  "DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends bash ca-certificates coreutils curl git grep gzip mawk tar openssh-client build-essential pkg-config ripgrep unzip jq sqlite3 httpie pipx python3 python3-pip python3-venv tzdata libgssapi-krb5-2 libicu76 libssl3t64 zlib1g podman podman-docker podman-compose buildah uidmap slirp4netns fuse-overlayfs passwd util-linux procps",
+
+  # Rust: use rustup for a current stable toolchain on both x64 and Arm64.
+  # Expose its proxies on PATH even for non-login machine exec commands.
+  "curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs -o /tmp/rustup-init.sh && RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/rust-tools sh /tmp/rustup-init.sh -y --no-modify-path --default-toolchain stable --profile minimal --component rustfmt --component clippy && ln -sf /opt/rust-tools/bin/* /usr/local/bin/ && rm -f /tmp/rustup-init.sh",
+  "export RUSTUP_HOME=/opt/rustup; rustc --version && cargo --version && cargo fmt --version && cargo clippy --version",
+
+  # Keep podman-docker's compatibility command indistinguishable from Docker
+  # for tools that parse its output; this suppresses Podman's emulation banner.
+  "touch /etc/containers/nodocker",
+
+  # Dispatch Docker Compose spellings directly to podman-compose so the
+  # selected provider remains explicit. Preserve podman-docker for every
+  # other Docker CLI command.
+  "printf '#!/bin/sh\\nif [ \"$1\" = compose ]; then\\n  shift\\n  exec /usr/bin/podman-compose \"$@\"\\nfi\\nexec /usr/bin/docker \"$@\"\\n' > /usr/local/bin/docker && chmod 0755 /usr/local/bin/docker && ln -sf /usr/bin/podman-compose /usr/local/bin/docker-compose",
+
+  # Belt and suspenders: pin the timezone files explicitly and re-apply tzdata
+  # config non-interactively (correct even if tzdata was already installed in
+  # the base image before the preseed ran)
+  "ln -sf /usr/share/zoneinfo/Europe/Berlin /etc/localtime && printf 'Europe/Berlin\\n' > /etc/timezone && dpkg-reconfigure -f noninteractive tzdata",
+
+  # The official .NET 10 installer auto-detects x64/Arm64 so provisioning
+  # uses the selected SDK channel on both guest architectures.
+  "curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh && bash /tmp/dotnet-install.sh --channel 10.0 --install-dir /usr/share/dotnet --no-path && ln -sf /usr/share/dotnet/dotnet /usr/local/bin/dotnet && rm -f /tmp/dotnet-install.sh",
+
+  # --- Git: the virtiofs-mounted /workspace/myrepo carries HOST UIDs, which
+  # differ from the guest's root — git >= 2.35.2 then refuses to operate
+  # ("detected dubious ownership", the CVE-2022-24765 check). Explicitly
+  # trust the repo path; the '*' entry also covers nested repos, submodules,
+  # and anything Codex clones to /tmp — same tradeoff CI containers make,
+  # acceptable because the disposable microVM IS the security boundary.
+  "git config --global --add safe.directory /workspace/myrepo",
+  "git config --global --add safe.directory '*'",
+  "git config --global init.defaultBranch main",
+  # Optional: give Codex a git identity for commits it creates. Personalize,
+  # or drop these lines and set GIT_AUTHOR_NAME/GIT_AUTHOR_EMAIL etc. via
+  # [secrets] from_env instead.
+  # "git config --global user.name 'Codex Sandbox'",
+  # "git config --global user.email 'codex@sandbox.local'",
+
+  # Podman/Buildah storage must NOT live on the rootfs (overlay2 cannot nest
+  # on the machine's root overlay). Point the graph at the ext4 storage disk,
+  # same pattern smol machines uses for docker-in-a-machine.
+  # IMPORTANT: graphroot/runroot/driver must ALL be nested under the
+  # [storage] table — containers-storage.conf(5) allows no bare top-level
+  # options. (This was the "runroot must be set" bug.)
+  "mkdir -p /storage/containers && printf '[storage]\\ndriver = \"overlay\"\\ngraphroot = \"/storage/containers/storage\"\\nrunroot = \"/run/containers/storage\"\\n' > /etc/containers/storage.conf",
+
+  # Node 26 from NodeSource satisfies the selected npm tools' engine ranges;
+  # the setup script runs apt itself, so the env var must be exported into it
+  "curl -fsSL https://deb.nodesource.com/setup_26.x -o /tmp/node-setup.sh && DEBIAN_FRONTEND=noninteractive bash /tmp/node-setup.sh && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends nodejs",
+
+  # OpenAI Codex CLI (installed BEFORE codebase-memory-mcp so its `install`
+  # subcommand can detect the Codex CLI and register itself with it)
+  "npm install -g @openai/codex@0.171.0 && version=$(codex --version) && test \"$version\" = \"codex-cli 0.171.0\"",
+
+  # Sol with high reasoning is the machine default; the footer exposes token,
+  # context, and rate-limit headroom. Full permissions are appropriate inside
+  # the microVM boundary. The final init step snapshots this prepared Codex
+  # home so launchers can seed the persistent host-mounted state directory on
+  # first use.
+  "mkdir -p /root/.codex && printf 'model = \"gpt-5.6-sol\"\\nmodel_reasoning_effort = \"high\"\\nmodel_context_window = 1000000\\nmodel_auto_compact_token_limit = 900000\\nsandbox_mode = \"danger-full-access\"\\napproval_policy = \"never\"\\ncli_auth_credentials_store = \"file\"\\n\\n[tui]\\nstatus_line = [\\n  \"model-with-reasoning\",\\n  \"current-dir\",\\n  \"context-remaining\",\\n  \"used-tokens\",\\n  \"five-hour-limit\",\\n  \"weekly-limit\",\\n]\\nstatus_line_use_colors = true\\n\\n[projects.\"/workspace/myrepo\"]\\ntrust_level = \"trusted\"\\n' > /root/.codex/config.toml",
+
+  # Install every upstream Matt Pocock skill for Codex without prompting.
+  # skills 1.8.1 records source ownership in the global lock file and uses
+  # sanitized names under /root/.agents/skills. Match the installer's name
+  # normalization when reading the lock. Copy only this source's
+  # complete skill trees into the prepared Codex home, dereferencing links.
+  # Reject an empty inventory, missing SKILL.md files, and copy failures.
+  # Drop prior source records so an empty install cannot reuse stale metadata.
+  # Preserve unrelated lock entries and installed skill files.
+  "set -eu; if test -f /root/.agents/.skill-lock.json; then skills_lock=$(mktemp /root/.agents/.skill-lock.XXXXXX); trap 'rm -f \"$skills_lock\"' EXIT; jq '.skills |= with_entries(select(.value.source != \"mattpocock/skills\"))' /root/.agents/.skill-lock.json > \"$skills_lock\"; mv \"$skills_lock\" /root/.agents/.skill-lock.json; fi",
+  # skills 1.8.1 can report partial failures with exit status zero. Preserve
+  # installer output and reject installation, skipped-skill, and lock errors.
+  "set -eu; skills_log=$(mktemp); trap 'rm -f \"$skills_log\"' EXIT; skills_status=0; npx -y skills@1.8.1 add mattpocock/skills --skill '*' --agent codex --global --yes > \"$skills_log\" 2>&1 || skills_status=$?; cat \"$skills_log\"; test \"$skills_status\" -eq 0; if grep -Eq 'Failed to install |SKILLS_CATEGORY_DIR_CONFLICT|SKILLS_LOCK_WRITE_FAILED' \"$skills_log\"; then exit 1; else test \"$?\" -eq 1; fi",
+  "set -eu; skills=$(node -e 'const fs = require(\"node:fs\"); const entries = Object.entries(JSON.parse(fs.readFileSync(\"/root/.agents/.skill-lock.json\", \"utf8\")).skills).filter(([, entry]) => entry.source === \"mattpocock/skills\"); if (entries.length === 0) throw new Error(\"No Matt Pocock skills installed\"); for (const [name] of entries) console.log(name.toLowerCase().replace(/[^a-z0-9._]+/g, \"-\").replace(/^[.-]+|[.-]+$/g, \"\").substring(0, 255) || \"unnamed-skill\");'); mkdir -p /root/.codex/skills; printf '%s\\n' \"$skills\" | while IFS= read -r skill; do test -f \"/root/.agents/skills/$skill/SKILL.md\"; test ! -L \"/root/.codex/skills/$skill\"; cp -aL \"/root/.agents/skills/$skill\" /root/.codex/skills/; done",
+
+  # DeusData codebase-memory-mcp. The maintained installer selects the fully
+  # static Linux "-portable" artifact for both x64 and Arm64.
+  # Pin both installer and release, verify the upstream checksum, and configure
+  # only the already-installed Codex client without an interactive prompt.
+  "curl -fsSL https://raw.githubusercontent.com/DeusData/codebase-memory-mcp/v0.12.1/install.sh | CBM_DOWNLOAD_URL=https://github.com/DeusData/codebase-memory-mcp/releases/download/v0.12.1 bash -s -- --clients=codex",
+  # Keep an explicit runtime smoke test at the provisioning boundary. The
+  # installer already runs this check before and after activating the binary.
+  "/root/.local/bin/codebase-memory-mcp --version",
+  "install -m 0755 /root/.local/bin/codebase-memory-mcp /usr/local/bin/codebase-memory-mcp && sed -i s@/root/.local/bin/codebase-memory-mcp@/usr/local/bin/codebase-memory-mcp@g /root/.codex/config.toml",
+  # Deterministic alternative if agent detection ever misses Codex — writes
+  # the same config entry via Codex itself instead of relying on detection:
+  # "codex mcp add codebase-memory-mcp -- /root/.local/bin/codebase-memory-mcp",
+
+  # --- .NET web-dev tooling (dotnet watch / dotnet run ship with the SDK) ---
+  # dotnet-ef: EF Core migrations for the CLI; dotnet-dump/-trace/-counters:
+  # post-mortem and live diagnostics without a Visual Studio attach
+  "dotnet tool install --tool-path /opt/dotnet-tools dotnet-ef --version 10.0.15",
+  "dotnet tool install --tool-path /opt/dotnet-tools dotnet-dump --version 10.0.750501",
+  "dotnet tool install --tool-path /opt/dotnet-tools dotnet-trace --version 10.0.750501",
+  "dotnet tool install --tool-path /opt/dotnet-tools dotnet-counters --version 10.0.750501",
+  "ln -sf /opt/dotnet-tools/* /usr/local/bin/",
+
+  # --- Python tooling: uv (fast venv/deps), pytest, debugpy (DAP debugger),
+  # ruff (lint/format) — installed as isolated CLI apps via pipx
+  "env PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/opt/pipx-bin pipx install uv==0.13.8",
+  "env PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/opt/pipx-bin pipx install pytest==9.2.0",
+  "env PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/opt/pipx-bin pipx install debugpy==1.8.22",
+  # Allow a stalled Ruff download to recover, but bound the complete install.
+  "PIP_DEFAULT_TIMEOUT=120 PIP_RETRIES=10 timeout --verbose --kill-after=10s 300s env PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/opt/pipx-bin pipx install ruff==0.17.5",
+  "ln -sf /opt/pipx-bin/* /usr/local/bin/",
+
+  # --- Node helpers: tsx (run/watch TS directly), vitest; node --inspect
+  # and node --watch are built into Node 26
+  "npm install -g tsx@4.23.15 vitest@5.1.0",
+
+  # --- Playwright: npm stack + Chromium with all OS dependencies ---
+  # --with-deps runs apt-get internally, so DEBIAN_FRONTEND is exported too.
+  # Chromium is a "Chrome for Testing" build (cdn.playwright.dev ->
+  # storage.googleapis.com); FFmpeg is tried first from
+  # playwright.download.prss.microsoft.com and falls back to cdn.playwright.dev.
+  # Browsers land in /opt/playwright, versioned per package, so
+  # the Python binding below coexists there with its own build.
+  "npm install -g playwright@1.65.0 @playwright/test@1.65.0",
+  "PLAYWRIGHT_BROWSERS_PATH=/opt/playwright DEBIAN_FRONTEND=noninteractive playwright install --with-deps chromium",
+
+  # --- Playwright: Python binding (same browser cache, invoked as a module
+  # to avoid clashing with the npm CLI binary) ---
+  "python3 -m pip install --break-system-packages playwright==1.65.1",
+  "PLAYWRIGHT_BROWSERS_PATH=/opt/playwright python3 -m playwright install chromium",
+
+  # Smoke test: pull and run a tiny container through podman-docker's Docker
+  # command to prove both nested Podman and Docker CLI compatibility work.
+  "docker compose version",
+  "docker run --rm docker.io/library/alpine echo nested-podman-via-docker-ok",
+
+  # Derived machines mount separate persistent state. Preserve the
+  # complete prepared home elsewhere in the artifact so login/start can
+  # copy missing config, all installed skills, and MCP registration into it.
+  "mkdir -p /workspace/myrepo /opt/codex-home && cp -a /root/.codex/. /opt/codex-home/ && apt-get clean && rm -rf /var/lib/apt/lists/* /tmp/node-setup.sh",
+  '''
+set -eu
+case "$(uname -m)" in
+  x86_64) arch=x64; gharch=amd64; digest=f0e117ca1fd9319a6161db432f99db7f51ef26d59e1efdb5dd3001eab97f75b2; ghdigest=ca6e7641214fbd0e21429cec4b64a7ba626fd946d8f9d6d191467545b092015e;;
+  aarch64) arch=arm64; gharch=arm64; digest=2ca70437fa3e5ab01db0c9f97a8d4a8e9cd5f774815522816536f1ba6ed09bb5; ghdigest=b1a0c0a0fcf18524e36996caddc92a062355ed014defc836203fe20fba75a38e;;
+  *) echo "Unsupported T3 Code architecture" >&2; exit 1;;
+esac
+staging=$(mktemp -d); trap 'rm -rf "$staging"' EXIT
+cd "$staging"
+archive=t3-0.1.18-linux-$arch.tar.gz
+curl -fLS --retry 2 --connect-timeout 15 --max-time 300 "https://github.com/pingdotgg/t3code/releases/download/v0.1.18/$archive" -o "$archive"
+printf '%s  %s\n' "$digest" "$archive" | sha256sum -c -
+mkdir -p /opt/t3
+tar -xzf "$archive" -C /opt/t3 --strip-components=1 --no-same-owner
+chown -R root:root /opt/t3
+chmod -R go-w /opt/t3
+find /opt/t3 -type f -name spawn-helper -exec chmod 0755 {} +
+test -z "$(find /opt/t3 -type f -name spawn-helper ! -executable -print -quit)"
+test -x "/opt/t3/resource-monitor/linux-$arch/t3-resource-monitor"
+test -r "/opt/t3/node_modules/node-pty/prebuilds/linux-$arch/pty.node"
+version=$(/opt/t3/t3 --version)
+printf '%s\n' "$version" | grep -Eq '(^|[^0-9])0\.1\.18($|[^0-9])'
+printf '#!/bin/sh\nexec /opt/t3/t3 "$@"\n' >/usr/local/bin/t3
+chmod 0755 /usr/local/bin/t3
+archive=gh_2.83.2_linux_$gharch.tar.gz
+curl -fLS --retry 2 --connect-timeout 15 --max-time 120 "https://github.com/cli/cli/releases/download/v2.83.2/$archive" -o "$archive"
+printf '%s  %s\n' "$ghdigest" "$archive" | sha256sum -c -
+tar -xzf "$archive" --no-same-owner
+install -m 0755 "gh_2.83.2_linux_$gharch/bin/gh" /usr/local/bin/gh
+version=$(/usr/local/bin/gh --version)
+printf '%s\n' "$version" | grep -F 'gh version 2.83.2'
+mkdir -p /etc/t3code
+cat >/etc/t3code/policy.json <<'POLICY'
+{"schemaVersion":1,"organization":"SmolSandbox","limits":{"connect":false,"previewTunnel":false,"telemetry":false,"providers":{"allowedDrivers":["codex"],"instances":{"codex":{"locked":true,"binaryPath":"/usr/bin/codex","environment":[{"name":"CODEX_HOME","value":"/home/smolsbx/.smolsandbox-state/codex"}]}}},"updates":{"mode":"off"}}}
+POLICY
+chmod 0644 /etc/t3code/policy.json
+/opt/t3/t3 policy check /etc/t3code/policy.json
+useradd -m -s /bin/bash smolsbx
+chmod -R a+rX /opt/rustup /opt/rust-tools /opt/dotnet-tools /opt/pipx /opt/playwright /opt/codex-home
+mkdir -p /storage/t3-containers
+''',
+  '''
+cat >/usr/local/bin/smolsbx-t3-start <<'LAUNCHER'
+#!/bin/bash
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bin
+state=/home/smolsbx/.smolsandbox-state
+workspace=/workspace/myrepo
+uid=$(stat -c %u "$state")
+gid=$(stat -c %g "$state")
+if [[ $uid == 0 || $gid == 0 ]]; then
+  echo "Cannot use nonroot T3 Code account for $state (mount UID=$uid GID=$gid)" >&2
+  exit 1
+fi
+# Keep account changes away from the mounted state tree.
+usermod -d /nonexistent smolsbx
+if [[ $(id -g smolsbx) != "$gid" ]]; then
+  if ! getent group "$gid" >/dev/null; then groupadd -g "$gid" smolsbx-mount; fi
+  usermod -g "$gid" smolsbx
+fi
+if [[ $(id -u smolsbx) != "$uid" ]]; then usermod -u "$uid" smolsbx; fi
+usermod -d /home/smolsbx smolsbx
+chown "$uid:$gid" /home/smolsbx
+
+mkdir -p "/storage/t3-containers/$uid"
+chown "$uid:$gid" "/storage/t3-containers/$uid"
+exec /usr/bin/setpriv --reuid="$uid" --regid="$gid" --init-groups /usr/local/bin/smolsbx-t3-user "$@"
+LAUNCHER
+cat >/usr/local/bin/smolsbx-t3-user <<'LAUNCHER'
+#!/bin/bash
+set -euo pipefail
+umask 077
+export HOME=/home/smolsbx SHELL=/bin/bash
+export PATH=/usr/local/bin:/usr/bin:/bin
+export RUSTUP_HOME=/opt/rustup CARGO_HOME="$HOME/.cargo" PLAYWRIGHT_BROWSERS_PATH=/opt/playwright
+export XDG_RUNTIME_DIR="$HOME/.runtime" T3CODE_TELEMETRY_ENABLED=false
+state="$HOME/.smolsandbox-state"
+export T3CODE_HOME="$state/t3" CODEX_HOME="$state/codex" GH_CONFIG_DIR="$state/gh" GIT_CONFIG_GLOBAL="$state/gitconfig"
+workspace=/workspace/myrepo
+for path in "$workspace" "$state"; do
+  if [[ ! -w $path ]]; then echo "Cannot write $path as UID=$(id -u) GID=$(id -g)" >&2; exit 1; fi
+done
+for path in "$T3CODE_HOME" "$CODEX_HOME" "$GH_CONFIG_DIR" "$T3CODE_HOME/userdata" "$T3CODE_HOME/worktrees"; do
+  if [[ -L $path ]]; then echo "Refusing symlink state directory $path" >&2; exit 1; fi
+  mkdir -p "$path"
+  if [[ ! -w $path ]]; then echo "Cannot write $path as UID=$(id -u) GID=$(id -g)" >&2; exit 1; fi
+done
+if [[ -L $GIT_CONFIG_GLOBAL ]]; then echo "Refusing symlink Git configuration" >&2; exit 1; fi
+if [[ ! -e $GIT_CONFIG_GLOBAL ]]; then
+  git_seed=$(mktemp "$state/.gitconfig.XXXXXX")
+  git config --file "$git_seed" --add safe.directory "$workspace"
+  git config --file "$git_seed" init.defaultBranch main
+  mv --no-clobber "$git_seed" "$GIT_CONFIG_GLOBAL"
+  rm -f "$git_seed"
+fi
+if [[ ! -w $GIT_CONFIG_GLOBAL ]]; then echo "Cannot write $GIT_CONFIG_GLOBAL as UID=$(id -u) GID=$(id -g)" >&2; exit 1; fi
+mkdir -p "$XDG_RUNTIME_DIR" "$CARGO_HOME" "$HOME/.config/containers"
+printf '[storage]\ndriver = "overlay"\ngraphroot = "/storage/t3-containers/%s"\nrunroot = "%s/containers"\n[storage.options.overlay]\nmount_program = "/usr/bin/fuse-overlayfs"\n' "$(id -u)" "$XDG_RUNTIME_DIR" >"$HOME/.config/containers/storage.conf"
+cp -r --update=none /opt/codex-home/. "$CODEX_HOME/"
+cd "$workspace"
+if [[ -d .git || -f .git ]]; then git status --porcelain >/dev/null; fi
+port=$1; publish_host=$2; shift 2
+if (( $# )); then exec /opt/t3/t3 "$@"; fi
+/opt/t3/t3 policy show >/dev/null
+/opt/t3/t3 --version | grep -Eq '(^|[^0-9])0\.1\.18($|[^0-9])'
+/usr/bin/codex --version | grep -Fx 'codex-cli 0.171.0'
+/usr/local/bin/gh --version | grep -F 'gh version 2.83.2'
+# Run the server in its own process group so failure cleanup also reaches descendants.
+setsid /opt/t3/t3 serve --mode web --no-browser --host 0.0.0.0 --port "$port" --base-dir "$T3CODE_HOME" &
+server=$!
+helper=
+cleanup() {
+  if [[ -n $helper ]]; then kill -TERM -- "-$helper" 2>/dev/null || true; fi
+  kill -TERM -- "-$server" 2>/dev/null || true
+  for ((i=0;i<50;i++)); do kill -0 -- "-$server" 2>/dev/null || break; sleep .1; done
+  kill -KILL -- "-$server" 2>/dev/null || true
+  wait "$server" 2>/dev/null || true
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+run_while_server() {
+  kill -0 "$server" 2>/dev/null || return 1
+  setsid timeout 30 "$@" &
+  helper=$!
+  while kill -0 "$helper" 2>/dev/null; do
+    if ! kill -0 "$server" 2>/dev/null; then
+      kill -TERM -- "-$helper" 2>/dev/null || true
+      wait "$helper" 2>/dev/null || true
+      helper=
+      return 1
+    fi
+    sleep .1
+  done
+  local status=0
+  wait "$helper" || status=$?
+  helper=
+  kill -0 "$server" 2>/dev/null || return 1
+  return "$status"
+}
+origin="http://127.0.0.1:$port"
+pair_origin="http://$publish_host:$port"
+start=$SECONDS
+while :; do
+  kill -0 "$server" 2>/dev/null || { echo "T3 Code server exited before readiness; if the port is occupied, choose a different --t3-port and matching --port" >&2; wait "$server" || exit "$?"; exit 1; }
+  remaining=$((180 - (SECONDS - start)))
+  if (( remaining <= 0 )); then echo "T3 Code readiness timed out" >&2; exit 1; fi
+  (( remaining > 3 )) && remaining=3
+  if [[ -s $T3CODE_HOME/userdata/environment-id ]] && curl -fsS --max-time "$remaining" "$origin/.well-known/t3/environment" | jq -e --arg id "$(cat "$T3CODE_HOME/userdata/environment-id")" '.environmentId == $id and .serverVersion == "0.1.18" and .platform.os == "linux"' >/dev/null; then break; fi
+  sleep 1
+done
+# Read the pinned projection to preserve archived projects after an interrupted registration.
+if [[ ! -e $T3CODE_HOME/.smolsbx-project-registered ]]; then
+  if ! count=$(sqlite3 -readonly "$T3CODE_HOME/userdata/statev2.sqlite" "SELECT count(*) FROM projection_projects WHERE workspace_root = '/workspace/myrepo' AND deleted_at IS NULL;"); then
+    echo "Could not inspect registered projects; select /workspace/myrepo manually in the browser or retry start" >&2
+  elif [[ $count == 0 ]] && ! run_while_server /opt/t3/t3 project add "$workspace" --base-dir "$T3CODE_HOME"; then
+    echo "Project registration failed; select /workspace/myrepo manually in the browser or retry start" >&2
+  else
+    touch "$T3CODE_HOME/.smolsbx-project-registered"
+  fi
+fi
+pair=$(run_while_server /opt/t3/t3 auth pairing create --base-dir "$T3CODE_HOME" --base-url "$pair_origin" --ttl 5m --json | jq -er --arg origin "$pair_origin/pair#token=" '.pairUrl | select(startswith($origin)) | select(length > ($origin | length))') || { echo "T3 Code pairing grant creation failed; retry start" >&2; exit 1; }
+printf 'Open T3 Code in your host browser: %s\n' "$pair"
+wait "$server"
+LAUNCHER
+cat >/usr/local/bin/smolsbx-t3-stop <<'LAUNCHER'
+#!/bin/bash
+set -eu
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+uid=$(id -u smolsbx)
+# Ask the supervisor to stop its server group before stopping remaining terminals.
+pkill -TERM -u "$uid" -f '^/bin/bash /usr/local/bin/smolsbx-t3-user' || true
+for ((i=0;i<60;i++)); do
+  if ! pgrep -u "$uid" >/dev/null; then exit 0; fi
+  sleep .1
+done
+pkill -TERM -u "$uid" || true
+sleep 1
+pkill -KILL -u "$uid" || true
+LAUNCHER
+chmod 0755 /usr/local/bin/smolsbx-t3-start /usr/local/bin/smolsbx-t3-user /usr/local/bin/smolsbx-t3-stop
+''',
+  '''
+set -eu
+smoke=$(mktemp -d)
+trap 'rm -rf "$smoke"' EXIT
+uid=$(id -u smolsbx); gid=$(id -g smolsbx)
+chown "$uid:$gid" "$smoke"
+install -d -m 0700 -o "$uid" -g "$gid" /storage/t3-provisioning-smoke
+trap 'rm -rf "$smoke" /storage/t3-provisioning-smoke' EXIT
+runuser -u smolsbx -- env HOME="$smoke" RUSTUP_HOME=/opt/rustup CARGO_HOME="$smoke/cargo" PLAYWRIGHT_BROWSERS_PATH=/opt/playwright XDG_RUNTIME_DIR="$smoke/run" CONTAINERS_STORAGE_CONF="$smoke/storage.conf" bash -euc '
+  mkdir -p "$CARGO_HOME" "$XDG_RUNTIME_DIR"
+  chmod 0700 "$XDG_RUNTIME_DIR"
+  cd "$HOME"
+  printf "fn main() { println!(\"rust-ok\"); }\n" > smoke.rs
+  rustc smoke.rs -o smoke
+  ./smoke
+  cargo --version
+  cargo fmt --version
+  cargo clippy --version
+  dotnet --info
+  dotnet-ef --version
+  dotnet-dump --version
+  dotnet-trace --version
+  dotnet-counters --version
+  uv --version
+  pytest --version
+  debugpy --version
+  ruff --version
+  node --version
+  tsx --version
+  vitest --version
+  python3 -c "import pty, os; fds = pty.openpty(); [os.close(fd) for fd in fds]"
+  python3 -c "from playwright.sync_api import sync_playwright; p=sync_playwright().start(); b=p.chromium.launch(); b.close(); p.stop()"
+  NODE_PATH=$(npm root -g) node -e "(async () => { const b = await require(\"playwright\").chromium.launch(); await b.close(); })().catch(e => { console.error(e); process.exit(1); })"
+  codebase-memory-mcp --version
+  /opt/t3/t3 --version
+  /opt/t3/t3 policy show >/dev/null
+  /usr/bin/codex --version
+  /usr/local/bin/gh --version
+  printf "[storage]\ndriver = \"overlay\"\ngraphroot = \"/storage/t3-provisioning-smoke\"\nrunroot = \"%s/containers\"\n[storage.options.overlay]\nmount_program = \"/usr/bin/fuse-overlayfs\"\n" "$XDG_RUNTIME_DIR" > "$CONTAINERS_STORAGE_CONF"
+  docker compose version
+  docker run --rm docker.io/library/alpine echo nested-podman-via-docker-ok
+'
+''',
+]

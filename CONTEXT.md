@@ -15,9 +15,10 @@ selected without merging. A definition identifies one harness profile and
 contains its provisioning and default network policy.
 
 **Harness profile**:
-The selected coding-agent harness: Claude, Codex, OpenCode, or Hermes Agent.
+The selected coding-agent harness: Claude, Codex, OpenCode, Hermes Agent, or T3 Code.
 Each profile has its own guest launch, authentication workflow, and persistent
-harness home.
+harness home. T3 Code scopes its persistent harness home to the canonical
+workspace path digest.
 
 **Sandbox generation**:
 A family of artifacts and machines produced from the exact selected definition

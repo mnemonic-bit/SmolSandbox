@@ -172,6 +172,7 @@ fn help_is_complete_and_does_not_require_tools_configuration_or_mutation() {
                 "codex",
                 "opencode",
                 "hermes",
+                "t3code",
             ],
         ),
         (
@@ -196,6 +197,7 @@ fn help_is_complete_and_does_not_require_tools_configuration_or_mutation() {
                 "codex",
                 "opencode",
                 "hermes",
+                "t3code",
             ],
         ),
         (

@@ -7,11 +7,12 @@ pub(crate) enum TemplateMatch {
     Unknown,
 }
 
-const PROFILES: [Profile; 4] = [
+const PROFILES: [Profile; 5] = [
     Profile::Claude,
     Profile::Codex,
     Profile::Hermes,
     Profile::OpenCode,
+    Profile::T3Code,
 ];
 
 // See FEATURES/feature-0023-template-history.md for each digest's release evidence.
