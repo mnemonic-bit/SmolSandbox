@@ -543,6 +543,14 @@ mod tests {
                 "missing provisioning requirement {required}"
             );
         }
+        let path = init
+            .lines()
+            .skip_while(|line| *line != "cat >/usr/local/bin/smolsbx-t3-user <<'LAUNCHER'")
+            .skip(1)
+            .take_while(|line| *line != "LAUNCHER")
+            .find_map(|line| line.strip_prefix("export PATH="))
+            .unwrap();
+        assert!(path.split(':').any(|directory| directory == "/usr/sbin"));
         assert!(Profile::T3Code.login().is_none());
     }
 
@@ -744,6 +752,7 @@ mod tests {
                 "podman-docker",
                 "podman-compose",
                 "buildah",
+                "nftables",
             ] {
                 assert!(packages.contains(&package), "missing package: {package}");
             }
