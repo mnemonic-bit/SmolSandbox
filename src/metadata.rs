@@ -105,6 +105,7 @@ fn guest_home(harness: &str) -> Option<&'static str> {
         "claude" => Some("/root/.claude"),
         "opencode" => Some("/root/.local/share/opencode"),
         "hermes" => Some("/root/.hermes"),
+        "t3code" => Some("/home/smolsbx/.smolsandbox-state"),
         _ => None,
     }
 }
@@ -234,11 +235,17 @@ fn validate_machine(
         return Err("harness volume is missing or invalid");
     };
     if !absolute(host)
-        || !["codex", "claude", "opencode", "hermes"]
+        || !["codex", "claude", "opencode", "hermes", "t3code"]
             .iter()
             .any(|harness| guest_home(harness) == Some(target))
     {
         return Err("harness volume is invalid");
+    }
+    if target == "/home/smolsbx/.smolsandbox-state" {
+        let components = host.rsplit(['/', '\\']).take(3).collect::<Vec<_>>();
+        if kind != "workspace" || components != [machine.label(4), "t3code", "harness-home"] {
+            return Err("T3 Code state volume contradicts workspace path digest");
+        }
     }
     if base.is_some_and(|base| guest_home(&base.harness) != Some(target)) {
         return Err("harness volume contradicts base-inputs");

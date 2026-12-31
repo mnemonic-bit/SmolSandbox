@@ -1191,3 +1191,73 @@ working tree was `af1e3f1b996cbe1b2752a91d76e10707e30be91b`, based on
 
 Native macOS and Windows verification and real SmolVM guest checks remain
 pending for this correction.
+
+
+## Feature 0024 implementation validation: 2026-12-30
+
+Version `0.18.0` adds the T3 Code profile and retains machine creation policy
+revision `7`. The tested implementation working tree is based on
+`0f0cd8e9b4ede5925e7f078bcdc854ae09d6840e`, with aggregate software source
+SHA-256 `eb0e494861188821ba998dc1313d05bc00514d79a3138d7b15e37f4669b4f891`.
+All seven independent Rust checks exited 0 on native Linux x86-64 with Rust
+and Cargo `1.100.0`. The test suites passed 170 tests without `test-adapter`
+and 256 with `test-adapter`. The baseline-independence check executed 11
+compiled test executables per configuration with an empty `PATH`.
+
+Official Linux x86-64 and ARM64 T3 Code and GitHub CLI archive checksums
+passed. The x86-64 upstream T3 Code executable passed isolated nonroot host
+readiness, project registration, native pairing URL structure, restart,
+managed policy inspection and graceful shutdown checks. The pinned Codex
+CLI independently responded to an unauthenticated app-server initialization
+request. These observations used a host network namespace and local storage.
+
+The implementation environment has no SmolVM executable or `/dev/kvm`.
+Real guest provisioning, mount ownership, rootless tool execution, browser
+pairing and PTY operation, Codex authentication and session resume, SQLite WAL
+persistence and the native virtualization matrix remain pending. Feature 0024
+requires those observations before `Implemented` status. Windows ARM64
+remains offline-only. See [Feature 0024 validation](feature-0024-validation.md).
+
+## Bug 0012 validation: 2026-12-31
+
+Version `0.18.1` corrects the T3 Code identity metadata fixture. The fixture
+joins each host path component separately and computes the workspace digest
+independently. The guest mount target remains
+`/home/smolsbx/.smolsandbox-state`. Production machine creation policy
+remains at revision `7`. See [Bug 0012](../BUGS/bug-0012-windows-t3code-identity-metadata-path-separators.md).
+
+The tested working tree is based on
+`1ea5bf3ddcfdc540adce44675f696e902747daf2`, with aggregate software source
+SHA-256 `24f77ee2e458bc9fd7708f002b7add4185345204661253db9d8ccec1de67d5a5`.
+Local checks use Linux x86-64 and Rust and Cargo `1.100.0`.
+
+The Windows path spelling replay extracted the T3 Code fixture components
+from the baseline and the corrected source. Python `ntpath.join` reproduced
+the reported mismatch at the baseline (exit 1) and matched the exact Windows
+volume string with the correction (exit 0). The focused Rust test passed
+(1 test), and the full `identity_metadata` test suite passed (3 tests).
+Both used `cargo test --locked --features test-adapter --test identity_metadata`
+on Linux. The Windows x86-64 cross-target check passed with
+`cargo check --locked --features test-adapter --test identity_metadata --target x86_64-pc-windows-msvc`.
+
+| Command | Result |
+| --- | --- |
+| `cargo fmt --all -- --check` | passed (exit 0) |
+| `cargo clippy --locked --all-targets -- -D warnings` | passed (exit 0) |
+| `cargo clippy --locked --features test-adapter --all-targets -- -D warnings` | passed (exit 0) |
+| `cargo test --locked --all-targets` | passed (exit 0, 170 tests) |
+| `cargo test --locked --features test-adapter --all-targets` | passed (exit 0, 256 tests) |
+| `cargo build --locked --release --bin smolsbx` | passed (exit 0, `smolsbx 0.18.1`) |
+| `cargo run --locked --example check_baseline_independence` | passed (exit 0, 11 compiled test executables per configuration with empty `PATH`) |
+
+The initial concurrent test commands shared a build directory. The adapter
+suite and focused identity test exited 101 with KVM preflight failures.
+After the non-adapter suite exited, the sequential adapter reruns passed.
+
+Bug 0012 AC-01 is `not_run` for native Windows x86-64 and ARM64. The fix is
+local, with no tested commit or GitHub Actions run. AC-02 is `passed` on
+Linux x86-64. AC-03 is `passed` by source review of the patch versions and
+diff scope. AC-04 is `inconclusive` because all seven local Rust checks passed
+and native CI remains pending. Native Linux ARM64 and macOS ARM64 CI and
+real SmolVM guest checks remain pending. See the [native workflow](../.github/workflows/rust.yml)
+and [Feature 0024 follow-up](feature-0024-validation.md#bug-0012-follow-up-2026-12-31).

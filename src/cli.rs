@@ -1,7 +1,7 @@
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use std::{ffi::OsString, path::PathBuf};
 
-const HARNESSES: [&str; 4] = ["claude", "codex", "opencode", "hermes"];
+const HARNESSES: [&str; 5] = ["claude", "codex", "opencode", "hermes", "t3code"];
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
@@ -37,6 +37,7 @@ pub struct Options {
     pub smolvm: Option<PathBuf>,
     pub allow_hosts: Vec<String>,
     pub ports: Vec<String>,
+    pub t3_port: Option<String>,
     pub harness_args: Vec<OsString>,
     pub check: bool,
     pub replace_stale: bool,
@@ -142,6 +143,9 @@ enum ParsedCommand {
         /// Request an exact TCP port set; omission clears previous mappings. Repeat --port PORT or --port=PORT to publish the same guest and host port. Ports bind to host loopback by default.
         #[arg(long = "port", value_parser = parse_port)]
         ports: Vec<String>,
+        /// Select the T3 Code server port (default 3773); requires a matching --port.
+        #[arg(long, value_parser = parse_port)]
+        t3_port: Option<String>,
         workspace: Option<PathBuf>,
         /// Pass arguments unchanged to the guest harness after --. Use -- --help to request help from the selected harness.
         #[arg(last = true, allow_hyphen_values = true)]
@@ -333,12 +337,14 @@ impl Cli {
                 workspace,
                 allow_hosts,
                 ports,
+                t3_port,
                 harness_args,
             } => {
                 result.command = Command::Start;
                 result.workspace = workspace;
                 result.allow_hosts = allow_hosts;
                 result.ports = ports;
+                result.t3_port = t3_port;
                 result.harness_args = harness_args;
                 Some(selection)
             }

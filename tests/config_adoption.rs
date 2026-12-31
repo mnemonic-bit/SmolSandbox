@@ -142,6 +142,31 @@ fn create_config_file_alias_matches_smolfile() {
 }
 
 #[test]
+fn t3code_template_is_current_offline() {
+    let fixture = Fixture::new();
+    let path = fixture.invocation.join("t3code.smlbx");
+    let create = fixture
+        .offline()
+        .args(["create-config", "--harness", "t3code", "--smolfile"])
+        .arg(&path)
+        .output()
+        .unwrap();
+    assert_ok(&create);
+    let bytes = include_bytes!("../templates/t3code.smlbx");
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+    let update = fixture
+        .offline()
+        .args(["update-config", "--smolfile"])
+        .arg(&path)
+        .output()
+        .unwrap();
+    assert_ok(&update);
+    assert!(stdout(&update).contains("current"));
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+    fixture.assert_no_lifecycle();
+}
+
+#[test]
 fn update_adopts_historical_bytes_and_leaves_current_or_unknown_bytes_untouched_offline() {
     use std::time::{Duration, UNIX_EPOCH};
 
@@ -493,6 +518,29 @@ mod terminal {
             .unwrap();
         child.stdin.take().unwrap().write_all(answer).unwrap();
         child.wait_with_output().unwrap()
+    }
+
+    #[test]
+    fn reset_adopts_t3code_offline_and_preserves_backup() {
+        let fixture = Fixture::new();
+        let path = fixture.invocation.join("selected.smlbx");
+        write_definition(&path, CURRENT);
+        let before = entries(&fixture.invocation);
+        let mut command = fixture.offline();
+        command
+            .args(["reset-config", "--harness", "t3code", "--smolfile"])
+            .arg(&path);
+        let output = confirm(command, b"yes\n");
+        assert_ok(&output);
+        assert_eq!(
+            fs::read(&path).unwrap(),
+            include_bytes!("../templates/t3code.smlbx")
+        );
+        let after = entries(&fixture.invocation);
+        let backups = after.difference(&before).collect::<Vec<_>>();
+        assert_eq!(backups.len(), 1);
+        assert_eq!(fs::read(backups[0]).unwrap(), CURRENT);
+        fixture.assert_no_lifecycle();
     }
 
     #[test]

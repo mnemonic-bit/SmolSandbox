@@ -207,6 +207,7 @@ fn every_profile_records_exact_inputs_for_all_machine_kinds() {
                 "api.anthropic.com",
             ],
         ),
+        ("t3code", "/home/smolsbx/.smolsandbox-state", vec![]),
     ] {
         let f = Fixture::new(profile);
         f.run("build", &[]);
@@ -221,6 +222,12 @@ fn every_profile_records_exact_inputs_for_all_machine_kinds() {
             .join(format!("codex-devtools-{base}.smolmachine"));
         let harness_home = if profile == "codex" {
             f.home.join(".smolsandbox").join("codex-home")
+        } else if profile == "t3code" {
+            f.home
+                .join(".smolsandbox")
+                .join("harness-home")
+                .join("t3code")
+                .join(digest(f.workspace.to_str().unwrap().as_bytes()))
         } else {
             f.home
                 .join(".smolsandbox")
@@ -247,7 +254,11 @@ fn every_profile_records_exact_inputs_for_all_machine_kinds() {
                     && !args.iter().any(|arg| arg == "--help")
             })
             .collect();
-        assert_eq!(creates.len(), 3, "{profile}");
+        assert_eq!(
+            creates.len(),
+            if profile == "t3code" { 2 } else { 3 },
+            "{profile}"
+        );
         for args in creates {
             let actual_labels = labels(&args);
             assert!(
@@ -355,7 +366,10 @@ fn every_profile_records_exact_inputs_for_all_machine_kinds() {
             };
             assert_eq!(formatted, listing, "{profile}: {format}");
         }
-        assert_eq!(listing["machines"].as_array().unwrap().len(), 2);
+        assert_eq!(
+            listing["machines"].as_array().unwrap().len(),
+            if profile == "t3code" { 1 } else { 2 }
+        );
         for machine in listing["machines"].as_array().unwrap() {
             assert_eq!(machine["metadata_status"], "complete", "{machine}");
         }

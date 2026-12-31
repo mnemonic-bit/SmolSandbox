@@ -35,9 +35,9 @@ authoritative sources. Pre-release creates no tag or GitHub prerelease.
 See the [release procedure](RUST-APPLICATION.md#github-releases) for publishing
 and recovery.
 
-Run Claude, Codex, OpenCode, or Hermes Agent in a persistent SmolVM sandbox
+Run Claude, Codex, OpenCode, Hermes Agent, or T3 Code in a persistent SmolVM sandbox
 with `smolsbx`.
-The Rust executable embeds the four configuration templates. Workspace files
+The Rust executable embeds the five configuration templates. Workspace files
 are mounted into the guest, while each harness keeps its own persistent state.
 
 ## Build or copy the executable
@@ -86,7 +86,7 @@ smolsbx login
 smolsbx start /path/to/project
 ```
 
-Choose `claude`, `codex`, `opencode`, or `hermes` with `--harness`. Generation
+Choose `claude`, `codex`, `opencode`, `hermes`, or `t3code` with `--harness`. Generation
 is offline and writes `~/.smolsandbox/default.smlbx` atomically. An existing
 file is never overwritten. Inspect the generated definition before building.
 The selected template installs the harness and development tools in the guest.
@@ -107,6 +107,29 @@ a bare `claude.smlbx` searches the workspace repository's `.smolsandbox/`
 directory, then `~/.smolsandbox/`. See the authoritative
 [configuration rules](RUST-APPLICATION.md#configuration-and-profiles) for
 precedence, whole-file selection, and explicit template adoption.
+
+## T3 Code browser workflow
+
+Create a T3 Code definition and explicitly publish the server port.
+
+```text
+smolsbx create-config --harness t3code
+smolsbx build /path/to/project
+smolsbx start --port 3773 /path/to/project
+```
+
+Open the pairing URL printed by the foreground invocation in your host
+browser. Pair the browser, select the registered project, configure Codex,
+and create a local workspace thread. Use the browser terminal for guest shell
+commands. Keep the invocation running while using the browser. Closing the
+browser leaves the server running. Ctrl-C ends the invocation. Restart to
+obtain a fresh five-minute pairing link.
+
+A second workspace can use `--t3-port 3774 --port 3774`. Each workspace has
+its own T3 Code, Codex, GitHub CLI and Git state. T3 Code uses browser-based
+Codex authentication. The profile has no `smolsbx login` workflow.
+See the [T3 Code operating reference](RUST-APPLICATION.md#t3-code-workspaces)
+for recovery, provider scope, and pending guest validation.
 
 ## Launch options and help
 

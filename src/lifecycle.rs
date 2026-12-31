@@ -523,6 +523,10 @@ impl<'a> Lifecycle<'a> {
         for host in &options.allow_hosts {
             command.push_str(&format!(" --allow-host {}", quote(host)));
         }
+        if action == "start" && self.config.definition.profile == Profile::T3Code {
+            let port = options.t3_port.as_deref().unwrap_or("3773");
+            command.push_str(&format!(" --t3-port {port} --port {port}"));
+        }
         command.push(' ');
         command.push_str(&quote(
             self.config
@@ -811,6 +815,84 @@ impl<'a> Lifecycle<'a> {
         }
     }
 
+    fn verify_t3_workspace(&self, machine: &Machine) -> Result<()> {
+        machine.ensure_ownership_consistent()?;
+        let metadata = crate::metadata::Metadata::inspect(machine, Some("workspace"));
+        if machine.name != self.identity.desired_name
+            || machine.label(0) != "workspace"
+            || machine.label(1) != self.identity.base_id
+            || machine.label(2) != REVISION
+            || machine.label(3) != self.identity.workspace_hash
+            || machine.label(4) != self.path_hash
+            || metadata.status != "complete"
+            || metadata
+                .base
+                .as_ref()
+                .is_none_or(|base| base.harness != "t3code")
+        {
+            bail!("cannot establish T3 Code workspace ownership and state mount for machine {}; inspect its ownership and creation metadata", machine.name);
+        }
+        Ok(())
+    }
+
+    fn t3_workspace_from_inventory(&self) -> Result<Machine> {
+        let machine = self
+            .smolvm
+            .inventory()?
+            .into_iter()
+            .find(|machine| machine.name == self.identity.desired_name)
+            .with_context(|| {
+                format!(
+                    "T3 Code machine {} is missing from inventory",
+                    self.identity.desired_name
+                )
+            })?;
+        self.verify_t3_workspace(&machine)?;
+        Ok(machine)
+    }
+
+    fn stop_t3_workspace(&self, server: bool) -> Result<()> {
+        let _artifacts = FileLock::acquire(&self.config.locks_dir.join("artifacts.lock"))?;
+        let _workspace = FileLock::acquire(
+            &self
+                .config
+                .locks_dir
+                .join(format!("workspace-{}.lock", self.path_hash)),
+        )?;
+        let machine = self.t3_workspace_from_inventory()?;
+        if machine.normalized_state().as_deref() == Some("stopped") {
+            return Ok(());
+        }
+        if !machine.running() {
+            bail!(
+                "cannot establish T3 Code machine {} shutdown state",
+                machine.name
+            );
+        }
+        if server {
+            if let Err(error) = self.command(args(&[
+                "machine",
+                "exec",
+                "--name",
+                &machine.name,
+                "--",
+                "/usr/local/bin/smolsbx-t3-stop",
+            ])) {
+                eprintln!("WARNING: T3 Code guest shutdown helper failed: {error:#}");
+            }
+        }
+        self.machine("stop", &machine.name)?;
+        if self
+            .t3_workspace_from_inventory()?
+            .normalized_state()
+            .as_deref()
+            != Some("stopped")
+        {
+            bail!("could not verify T3 Code machine {} stopped", machine.name);
+        }
+        Ok(())
+    }
+
     fn seed(&self, machine: &str) -> Result<()> {
         let profile = self.config.definition.profile;
         let seed = profile.seed_path();
@@ -1053,9 +1135,13 @@ struct StopGuard<'a, 'b> {
 }
 
 impl StopGuard<'_, '_> {
-    fn finish(mut self, result: Result<i32>) -> Result<i32> {
+    fn finish(mut self, result: Result<i32>, t3_server: bool) -> Result<i32> {
         let cleanup = if self.active {
-            self.lifecycle.machine("stop", &self.name)
+            if self.lifecycle.config.definition.profile == Profile::T3Code {
+                self.lifecycle.stop_t3_workspace(t3_server)
+            } else {
+                self.lifecycle.machine("stop", &self.name)
+            }
         } else {
             Ok(())
         };
@@ -1127,6 +1213,37 @@ pub fn run(options: &Options) -> Result<i32> {
             );
         }
     }
+    let t3 = config.definition.profile == Profile::T3Code;
+    let t3_port = options.t3_port.as_deref().unwrap_or("3773");
+    let mut t3_publish_host = "127.0.0.1".to_owned();
+    if options.command == Command::Start {
+        if !t3 && options.t3_port.is_some() {
+            bail!("--t3-port requires the T3 Code profile");
+        }
+        if t3 {
+            if !options.ports.iter().any(|port| port == t3_port) {
+                bail!("T3 Code requires an explicit matching port. Run smolsbx start --smolfile {} --t3-port {t3_port} --port {t3_port} {}", shell_path_argument(&config.definition.path), shell_path_argument(&config.workspace));
+            }
+            if !options.harness_args.is_empty()
+                && !(options.harness_args.len() == 1
+                    && (options.harness_args[0] == "--help"
+                        || options.harness_args[0] == "--version"))
+            {
+                bail!("T3 Code accepts only --help or --version as guest arguments; use --t3-port to select the server port");
+            }
+            if let Some(address) = env::var_os("SMOLVM_PUBLISH_ADDR") {
+                let ip = address
+                    .to_str()
+                    .and_then(|value| value.parse::<std::net::IpAddr>().ok())
+                    .filter(|ip| ip.is_loopback())
+                    .context("T3 Code requires a loopback SMOLVM_PUBLISH_ADDR")?;
+                t3_publish_host = match ip {
+                    std::net::IpAddr::V4(ip) => ip.to_string(),
+                    std::net::IpAddr::V6(ip) => format!("[{ip}]"),
+                };
+            }
+        }
+    }
     validate_generation(&config.state_root)?;
     println!(
         "Selected definition: {} ({})",
@@ -1158,48 +1275,155 @@ pub fn run(options: &Options) -> Result<i32> {
                 bail!("at most 64 distinct ports may be requested");
             }
             let requested: Vec<u16> = requested.into_iter().collect();
+            let _t3_lock = if t3 {
+                Some(
+                    FileLock::acquire_timeout(
+                        &config
+                            .locks_dir
+                            .join(format!("t3code-{}.lock", lifecycle.path_hash)),
+                        std::time::Duration::ZERO,
+                    )
+                    .context("T3 Code workspace has an active session")?,
+                )
+            } else {
+                None
+            };
             let locks = lifecycle.locks()?;
-            private_dir(&config.harness_home)?;
+            if t3 && options.command == Command::Start {
+                for machine in smolvm.inventory()? {
+                    if machine.name == lifecycle.identity.desired_name {
+                        lifecycle.verify_t3_workspace(&machine)?;
+                    }
+                    if matches!(
+                        machine.normalized_state().as_deref(),
+                        Some("stopped" | "created")
+                    ) {
+                        continue;
+                    }
+                    let metadata = crate::metadata::Metadata::inspect(&machine, Some("workspace"));
+                    let same_state = metadata.machine.as_ref().is_some_and(|inputs| {
+                        inputs.options.iter().any(|option| {
+                            option
+                                == &format!(
+                                    "--volume={}:{}",
+                                    config.harness_home.display(),
+                                    config.definition.profile.guest_home()
+                                )
+                        })
+                    });
+                    let ambiguous = machine.label(0) == "workspace"
+                        || machine.has_label(3)
+                        || machine.has_label(4)
+                        || machine.ownership_conflicts()
+                        || machine.name.starts_with("codex-workspace-")
+                        || machine.name == lifecycle.identity.desired_name;
+                    if same_state
+                        || (ambiguous
+                            && (machine.label(4) == lifecycle.path_hash
+                                || machine.label(4).is_empty()
+                                || machine.ownership_conflicts()
+                                || (metadata.status != "complete"
+                                    && metadata
+                                        .base
+                                        .as_ref()
+                                        .is_none_or(|base| base.harness == "t3code"))))
+                    {
+                        bail!("cannot establish exclusive T3 Code state use: machine {} may still be running; stop the machine and retry", machine.name);
+                    }
+                }
+            }
+            if t3 {
+                for directory in [
+                    config.home.join("harness-home"),
+                    config.home.join("harness-home/t3code"),
+                    config.harness_home.clone(),
+                    config.harness_home.join("t3"),
+                    config.harness_home.join("t3/userdata"),
+                    config.harness_home.join("t3/worktrees"),
+                    config.harness_home.join("codex"),
+                    config.harness_home.join("gh"),
+                ] {
+                    if fs::symlink_metadata(&directory)
+                        .is_ok_and(|metadata| metadata.file_type().is_symlink())
+                    {
+                        bail!(
+                            "refusing symlink T3 Code state directory {}",
+                            directory.display()
+                        );
+                    }
+                    private_dir(&directory)?;
+                }
+            } else {
+                private_dir(&config.harness_home)?;
+            }
             lifecycle.reconcile(options, &requested)?;
             if options.command == Command::Start {
+                if t3 {
+                    lifecycle.t3_workspace_from_inventory()?;
+                }
                 let running = lifecycle.reconcile_ports(&requested)?;
+                if t3 && running {
+                    bail!("cannot establish exclusive T3 Code state use: machine {} became running; stop the machine and retry", lifecycle.identity.desired_name);
+                }
                 let guard = StopGuard {
                     lifecycle: &lifecycle,
                     name: lifecycle.identity.desired_name.clone(),
                     active: !running,
                 };
                 if !running {
-                    lifecycle.machine("start", &lifecycle.identity.desired_name)?;
+                    let start = lifecycle.machine("start", &lifecycle.identity.desired_name);
+                    if t3 {
+                        start.context("T3 Code machine startup failed; if the port is occupied, choose a different --t3-port and matching --port")?;
+                    } else {
+                        start?;
+                    }
                 }
                 drop(locks);
-                if let Err(error) = lifecycle.seed(&lifecycle.identity.desired_name) {
-                    eprintln!("WARNING: could not seed persistent harness state; continuing with existing contents: {error:#}");
+                if !t3 {
+                    if let Err(error) = lifecycle.seed(&lifecycle.identity.desired_name) {
+                        eprintln!("WARNING: could not seed persistent harness state; continuing with existing contents: {error:#}");
+                    }
                 }
-                let secrets: &[&str] = if config.definition.profile == Profile::Codex
-                    && env::var_os("OPENAI_API_KEY").is_some_and(|key| !key.is_empty())
-                {
-                    &["OPENAI_API_KEY"]
-                } else {
-                    &[]
-                };
+                let secrets: &[&str] =
+                    if matches!(config.definition.profile, Profile::Codex | Profile::T3Code)
+                        && env::var_os("OPENAI_API_KEY").is_some_and(|key| !key.is_empty())
+                    {
+                        &["OPENAI_API_KEY"]
+                    } else {
+                        &[]
+                    };
+                let mut launch = config.definition.profile.launch();
+                if t3 {
+                    launch.push(t3_port.into());
+                    launch.push(t3_publish_host.into());
+                }
                 let result = lifecycle.guest(
                     &lifecycle.identity.desired_name,
-                    config.definition.profile.launch(),
+                    launch,
                     &options.harness_args,
                     secrets,
                 );
-                return guard.finish(result);
+                let t3_server = t3 && options.harness_args.is_empty();
+                return guard.finish(result, t3_server);
             }
             drop(locks);
             if options.command == Command::Build {
                 if let Err(error) = lifecycle.purge(PurgePolicy::Conservative, true) {
                     eprintln!("WARNING: build completed; conservative purge failed: {error:#}");
                 }
-                println!(
-                    "Ready: {}\nNext: smolsbx login\n      smolsbx start {}",
-                    lifecycle.artifact.display(),
-                    config.workspace.display()
-                );
+                if t3 {
+                    println!(
+                        "Ready: {}\nNext: {}",
+                        lifecycle.artifact.display(),
+                        lifecycle.recovery_command(options, "start", None)
+                    );
+                } else {
+                    println!(
+                        "Ready: {}\nNext: smolsbx login\n      smolsbx start {}",
+                        lifecycle.artifact.display(),
+                        config.workspace.display()
+                    );
+                }
             } else {
                 println!(
                     "Workspace machine ready: {}",
@@ -1259,7 +1483,7 @@ pub fn run(options: &Options) -> Result<i32> {
                 &[],
                 &[],
             );
-            guard.finish(result)
+            guard.finish(result, false)
         }
         Command::Clean => {
             let _lock = FileLock::acquire(&config.locks_dir.join("artifacts.lock"))?;
