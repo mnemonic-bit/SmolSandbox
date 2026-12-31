@@ -224,7 +224,9 @@ fn every_profile_records_exact_inputs_for_all_machine_kinds() {
             f.home.join(".smolsandbox").join("codex-home")
         } else if profile == "t3code" {
             f.home
-                .join(".smolsandbox/harness-home/t3code")
+                .join(".smolsandbox")
+                .join("harness-home")
+                .join("t3code")
                 .join(digest(f.workspace.to_str().unwrap().as_bytes()))
         } else {
             f.home

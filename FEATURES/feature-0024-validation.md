@@ -150,3 +150,16 @@ writability, rootless Podman and browser tool results, browser and PTY
 operation, Codex provider operation, effective policy, egress, SQLite WAL
 persistence and server shutdown. Record the observed provider authentication
 precedence without recording credential values or one-time pairing URLs.
+
+## Bug 0012 follow-up: 2026-12-31
+
+The `0.18.1` working tree corrects the expected T3 Code host mount path
+in `tests/identity_metadata.rs`. The focused test and all three
+`identity_metadata` tests passed on Linux x86-64.
+
+| ID | Result | Follow-up evidence |
+| --- | --- | --- |
+| AC-07 | inconclusive | The fixture uses separate native path joins and computes the workspace digest independently. The Linux adapter test and Windows path spelling replay passed. Real guest ownership, write permissions, credential isolation and persistence remain pending. |
+| AC-11 | passed | The Linux x86-64 adapter test preserved exact create arguments, metadata, machine names and JSON/YAML listing comparisons across all five profiles. Native Windows x86-64 and ARM64 adapter jobs remain pending. |
+
+See the [Bug 0012 validation record](feature-0010-validation.md#bug-0012-validation-2026-12-31).
