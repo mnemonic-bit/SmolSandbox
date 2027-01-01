@@ -1306,3 +1306,45 @@ Rust `1.100.0`.
 | `cargo test --locked --features test-adapter --all-targets` | `passed` (256 tests) |
 | `cargo build --locked --release --bin smolsbx` | `passed` (`smolsbx 0.18.2`) |
 | `cargo run --locked --example check_baseline_independence` | `passed` (11 compiled test executables per configuration with empty `PATH`) |
+
+## Bug 0014 investigation (2027-01-01)
+
+The [Bug 0014 report](../BUGS/bug-0014-t3code-rootless-podman-missing-pasta.md)
+records a first-use T3 Code failure in `smolsbx 0.18.2` where Podman cannot
+find `pasta`. The source baseline is release `v0.18.2` at
+`241285dc59ea7d56c43b16f990f4f08cd8ddf143`. Offline definition generation
+and AMD64 Debian package selection checks `passed`. APT simulation with the
+complete T3 Code package list omitted `passt` and selected it when explicitly
+added. Reproduction of the exact failure, the proposed correction, and real
+SmolVM guest acceptance checks are `not_run`.
+
+## Bug 0014 fix validation (2027-01-01)
+
+Version `0.18.3` explicitly installs `passt` in the T3 Code template and
+checks `pasta` lookup and execution under `smolsbx` before the existing
+rootless nested container smoke command. Both Cargo version entries advance
+to `0.18.3`. Changed definition bytes select a new base generation, and the
+machine-creation revision remains `7`. The versioning and lifecycle policy
+review `passed`. Host paths in exact assertions are not applicable because
+the change affects guest package installation and template recognition.
+
+Checks ran on Linux x86-64 with Rust and Cargo `1.100.0`. The tested working
+tree is based on `0d6047f9e9306f2d5c5eabaf55c92bc101b97b8b`.
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| Debian package and executable lookup | `passed` | APT simulation of the complete corrected package list in `debian:trixie-slim` AMD64 selected `passt` version `0.0~git20250503.587980c-2+deb13u1`. After installing `passt` in the disposable container, `command -v pasta` printed `/usr/bin/pasta` and `pasta --version` exited 0 under `smolsbx` with the provisioning PATH. |
+| T3 Code provisioning shell syntax | `passed` | `bash -n` accepted every command in the parsed `[dev].init` array. The Rust T3 Code template regression also passed. |
+| Template generation and adoption | `passed` | `smolsbx 0.18.3` generated the corrected template bytes. `update-config` upgraded both the LF and CRLF stock v0.18.2 definitions and refused customized copies without changing them. The five release assets establish the outgoing digests in [v0.18.2 T3 Code verification](feature-0023-template-history.md#v0182-t3-code-verification). |
+| Native CI | `not_run` | The fix has no tested commit or run on Linux ARM64, macOS ARM64, Windows x86-64, or Windows ARM64. |
+| SmolVM guest | `not_run` | The environment has no SmolVM executable or `/dev/kvm`. Fresh provisioning, both nested Podman smoke commands, T3 Code pairing, browser terminal container networking, and Compose service-name DNS remain pending. |
+
+| Rust command | Result |
+| --- | --- |
+| `cargo fmt --all -- --check` | `passed` (exit 0) |
+| `cargo clippy --locked --all-targets -- -D warnings` | `passed` (exit 0) |
+| `cargo clippy --locked --features test-adapter --all-targets -- -D warnings` | `passed` (exit 0) |
+| `cargo test --locked --all-targets` | `passed` (170 tests) |
+| `cargo test --locked --features test-adapter --all-targets` | `passed` (256 tests) |
+| `cargo build --locked --release --bin smolsbx` | `passed` (`smolsbx 0.18.3`) |
+| `cargo run --locked --example check_baseline_independence` | `passed` (11 compiled test executables per configuration with empty `PATH`) |

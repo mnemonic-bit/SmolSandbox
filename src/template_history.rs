@@ -73,6 +73,14 @@ const HISTORY: &[(Profile, &str)] = &[
         Profile::T3Code,
         "b51004cb7efe11a728a2393a5c100ff6ab0c3546d607547e5a8b60c93600f157",
     ),
+    (
+        Profile::T3Code,
+        "a5d30852dfd0b5a5d77a2876619af889a99a0be717d5bfd260cba9f5121ef69b",
+    ),
+    (
+        Profile::T3Code,
+        "37c5c99468fd4a7f17be91e4ccfae7cffb2dd2378b631099709a201bb939fb19",
+    ),
 ];
 
 pub(crate) fn classify(bytes: &[u8]) -> TemplateMatch {

@@ -551,6 +551,21 @@ mod tests {
             .find_map(|line| line.strip_prefix("export PATH="))
             .unwrap();
         assert!(path.split(':').any(|directory| directory == "/usr/sbin"));
+        let package_install = init
+            .lines()
+            .find(|line| line.contains("apt-get install -y --no-install-recommends"))
+            .unwrap();
+        assert!(package_install
+            .split_whitespace()
+            .any(|package| package == "passt"));
+        let nonroot_smoke = init
+            .split_once("runuser -u smolsbx -- env PATH=")
+            .unwrap()
+            .1;
+        assert!(nonroot_smoke.contains("  command -v pasta\n  pasta --version\n"));
+        assert!(nonroot_smoke.contains(
+            "  docker run --rm docker.io/library/alpine echo nested-podman-via-docker-ok\n"
+        ));
         assert!(Profile::T3Code.login().is_none());
     }
 

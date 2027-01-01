@@ -89,7 +89,7 @@ init = [
   # DEBIAN_FRONTEND=noninteractive suppresses ALL debconf dialogs (tzdata,
   # keyboard-configuration, console-setup, ...), not just tzdata.
   "DEBIAN_FRONTEND=noninteractive apt-get update",
-  "DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends bash ca-certificates coreutils curl git grep gzip mawk tar openssh-client build-essential pkg-config ripgrep unzip jq sqlite3 httpie pipx python3 python3-pip python3-venv tzdata libgssapi-krb5-2 libicu76 libssl3t64 zlib1g podman podman-docker podman-compose buildah nftables uidmap slirp4netns fuse-overlayfs passwd util-linux procps",
+  "DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends bash ca-certificates coreutils curl git grep gzip mawk tar openssh-client build-essential pkg-config ripgrep unzip jq sqlite3 httpie pipx python3 python3-pip python3-venv tzdata libgssapi-krb5-2 libicu76 libssl3t64 zlib1g podman podman-docker podman-compose buildah nftables uidmap slirp4netns passt fuse-overlayfs passwd util-linux procps",
 
   # Rust: use rustup for a current stable toolchain on both x64 and Arm64.
   # Expose its proxies on PATH even for non-login machine exec commands.
@@ -447,6 +447,8 @@ runuser -u smolsbx -- env PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin HOME="$smo
   /usr/local/bin/gh --version
   printf "[storage]\ndriver = \"overlay\"\ngraphroot = \"/storage/t3-provisioning-smoke\"\nrunroot = \"%s/containers\"\n[storage.options.overlay]\nmount_program = \"/usr/bin/fuse-overlayfs\"\n" "$XDG_RUNTIME_DIR" > "$CONTAINERS_STORAGE_CONF"
   nft --version
+  command -v pasta
+  pasta --version
   docker compose version
   docker run --rm docker.io/library/alpine echo nested-podman-via-docker-ok
 '
