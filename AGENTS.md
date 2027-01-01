@@ -73,6 +73,28 @@ historical shell/Python baseline and executes compiled tests with an empty
 [rust.yml](.github/workflows/rust.yml); cross-compilation does not establish
 native execution or real guest behavior.
 
+For changes to embedded templates or multiline text assertions, also run
+`cargo run --locked --example check_template_line_endings`. The checker
+rebuilds the semantic template tests with LF and CRLF source bytes in an
+isolated copy, with default features and `test-adapter`. Replay runtime
+fixtures separately when the assertion consumes text at runtime.
+
+## Coordination and integration
+
+For features and bug fixes that change templates, platform-sensitive
+behavior, or their assertions, request independent agent review. If the
+agent launch fails, record the independent review as `not_run` with the
+launch error. Perform a separate diff-based review and run available input
+variants before handoff. Report missing independent review and native
+execution evidence explicitly.
+
+Before integrating into `develop` or `main`, verify successful GitHub
+Actions `Native validation` for the current PR head and proposed merge SHA.
+Record affected target conclusions and job URLs. Pending, failed, cancelled,
+or superseded runs leave validation incomplete. For `main`, also verify
+`Release version eligibility`. The repository owner controls branch rules
+and bypass permissions under [RUST-APPLICATION.md](RUST-APPLICATION.md#repository-prerequisites).
+
 ## Minimum review checklist
 
 For every code review, check which items apply to the diff. In the review
@@ -88,13 +110,35 @@ or `inconclusive`) and cite the evidence or name the missing check. Record
   from construction to comparison. Check that fixtures build expected host
   paths independently, joining one directory component at a time. Check
   that assertions preserve exact strings and guest mount targets use Linux
-  separators. See [Bug 0009](BUGS/bug-0009-windows-identity-metadata-path-separators.md).
+  separators. Repeat the relevant reproduction in
+  [Bug 0009](BUGS/bug-0009-windows-identity-metadata-path-separators.md) and
+  [Bug 0012](BUGS/bug-0012-windows-t3code-identity-metadata-path-separators.md).
+- **Line endings and exact text assertions.** If the diff changes an
+  embedded text file, multiline fixture, or newline-dependent assertion,
+  trace bytes from checkout or input through parsing to comparison.
+  Determine whether the comparison specifies exact bytes or semantic text.
+  Use exact logical-line comparisons for semantic assertions supporting LF
+  and CRLF. Preserve byte-exact publication, identity, hashing, and
+  template recognition checks. Run affected tests with LF and CRLF at the
+  actual input boundary. Rebuild tests for each variant of compile-time
+  embedded text. Record revision, variant, target, command, and result.
+  Repeat the relevant reproduction in
+  [Bug 0001](BUGS/bug-0001-windows-configuration-header-crlf.md) and
+  [Bug 0015](BUGS/bug-0015-windows-t3code-provisioning-assertion-crlf.md).
+- **Filesystem names and platform capabilities.** If the diff changes
+  filesystem fixtures or platform capability handling, exercise the
+  affected platform-specific fixtures and verify native test execution.
+  Repeat the relevant reproduction in
+  [Bug 0008](BUGS/bug-0008-non-utf8-path-fixture-on-apfs.md).
 - **Native test evidence.** If the diff changes platform-sensitive behavior
   or assertions, check execution on the affected targets in the native CI
-  matrix. For host path spelling, check the `test-adapter` job on Windows
-  x86-64 and ARM64. Cite the tested SHA, target, and run link. Record
-  `not_run` for a target with no execution and `inconclusive` when the
+  matrix. For host path spelling or LF/CRLF-sensitive assertions, check
+  execution on Windows x86-64 and ARM64, including `test-adapter`. Cite
+  the tested SHA, target, and run link. Record `not_run` for a target with no execution and `inconclusive` when the
   evidence is insufficient to determine its result.
+
+For each new regression, record the distinguishing test input in the bug
+report and identify where the corrected regression test exercises it.
 
 ## Historical baseline and cutover evidence
 

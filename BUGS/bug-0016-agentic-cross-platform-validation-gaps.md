@@ -2,7 +2,9 @@
 
 ## Status and scope
 
-Open, reported on 2027-01-01 against the Bug 0014 implementation at
+Repository controls implemented in `0.18.5`. Acceptance remains open
+pending native validation and repository owner verification of GitHub branch
+rules. Reported on 2027-01-01 against the Bug 0014 implementation at
 `5a53c6174b82d742d8eefc8aadbe571d6d8fb784` (`smolsbx 0.18.3`).
 
 The repository's agent instructions, local validation process, and merge
@@ -110,7 +112,7 @@ proposal provides detailed verification procedures for each control.
 
 ## Acceptance criteria
 
-| ID | Criterion and verification | Current result |
+| ID | Criterion and verification | Result at report creation |
 | --- | --- | --- |
 | AC-01 | Both integration branches require the current candidate's `Native validation` from GitHub Actions. Verify pending, failed, and cancelled checks block integration, and a successful current-candidate check satisfies the gate. Record the effective rules and test PR evidence. | `inconclusive`: the historical premature merge is established, but the current effective rules require owner verification. |
 | AC-02 | The minimum review checklist covers exact text and LF/CRLF semantics, includes Windows x86-64 and ARM64 native evidence when applicable, and references relevant historical bugs. Apply the checklist to the Bug 0014 diff and identify both LF-only assertions and the correct compiled-input boundary. | `not_run`: proposed instructions are pending. |
@@ -131,4 +133,17 @@ The evidence from the original investigation is retained in
 [Feature 0010 validation](../FEATURES/feature-0010-validation.md#bug-0014-native-follow-up-and-bug-0015-investigation-2027-01-01).
 Append results when the controls are implemented and verified.
 
-This report adds documentation only. The Cargo version remains `0.18.3`.
+The initial report added documentation only and retained Cargo version `0.18.3`.
+
+## Implementation
+
+Version `0.18.5` adds the isolated LF/CRLF template checker and runs it
+in the Linux x86-64 native CI job. The five-target matrix and native
+validation summary remain in place. The review checklist and builder,
+reviewer, and coordinator instructions cover platform-sensitive input
+variants, historical reproduction methods, and unavailable independent
+review evidence. The operating reference specifies the owner-controlled
+current-candidate integration gate.
+
+See the [Bug 0016 validation record](../FEATURES/feature-0010-validation.md#bug-0016-validation-2027-01-01)
+for acceptance results and outstanding checks.

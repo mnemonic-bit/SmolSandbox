@@ -1422,3 +1422,124 @@ The Bug 0014 real SmolVM guest checks remain `not_run`. The environment has
 no SmolVM executable or `/dev/kvm`. Fresh provisioning, both nested Podman
 smoke commands, T3 Code pairing, browser terminal container networking,
 and Compose service-name DNS remain pending.
+
+## Bug 0016 validation (2027-01-01)
+
+Version `0.18.5` adds `examples/check_template_line_endings.rs`, the
+Linux x86-64 CI replay step, and the platform-sensitive review and
+integration instructions in `AGENTS.md`, `.codex/agents/`, and
+`RUST-APPLICATION.md`. Both Cargo version entries advance to `0.18.5`.
+Machine-creation revision 7 remains applicable because the change affects
+validation and agent instructions. The production Rust source, template
+bytes, and existing publication, recognition, and identity tests match
+the baseline.
+
+Local checks use Linux x86-64, Rust and Cargo `1.100.0`, and the working
+tree based on `abfef97b856fa4880691618bf3a07615a8037933`. Native CI results
+for the new candidate remain pending. The candidate has no committed
+source SHA or CI job URLs at this stage.
+
+| Native CI target | Candidate result |
+| --- | --- |
+| `x86_64-unknown-linux-gnu` | `not_run` |
+| `aarch64-unknown-linux-gnu` | `not_run` |
+| `aarch64-apple-darwin` | `not_run` |
+| `x86_64-pc-windows-msvc` | `not_run` (standard and adapter) |
+| `aarch64-pc-windows-msvc` | `not_run` (standard and adapter) |
+
+### Historical diff review and agent launch failure
+
+The coordinator reviewed `git show 5a53c61 -- src/config.rs` against the
+updated minimum checklist. The two added `nonroot_smoke.contains` assertions
+require literal LF between the pasta command lines and after the nested
+Docker smoke command. `Profile::template` uses `include_str!`, so the
+reproduction must rebuild the test with converted template source bytes.
+The parsed multiline provisioning element preserves CRLF in the affected
+dependency version. The Bug 0014 CRLF definition adoption checks exercised
+runtime inputs and did not rebuild the embedded template. See
+[Bug 0015](../BUGS/bug-0015-windows-t3code-provisioning-assertion-crlf.md#root-cause)
+for the isolated reproduction of each assertion.
+
+Independent implementation and review agent launches returned the
+collaboration thread-store error `database disk image is malformed`
+(SQLite code 11). Independent review is `not_run`. The coordinator
+performed a separate diff-based review and ran the local variant checker.
+The owner-controlled native integration gate remains unverified.
+
+### Integration gate
+
+The repository owner must verify the effective GitHub branch rules for
+`develop` and `main`, including current-candidate status requirements
+and bypass permissions. Authorized GitHub settings access was unavailable
+in the validation environment. AC-01 remains `inconclusive`. Test PRs
+for pending, failed, cancelled, and successful native validation were
+`not_run`. The operating reference records the required owner configuration.
+
+The Bug 0014 real SmolVM guest acceptance checks remain `not_run`.
+
+### Template replay results
+
+Run `cargo run --locked --example check_template_line_endings` in the
+candidate tree or in a disposable Git archive containing the checker.
+The checker runs `cargo test --locked --lib config::tests::` for standard
+tests and adds `--features test-adapter` for adapter tests. All four test
+runs used native Linux x86-64.
+
+| Source under test | LF standard | LF adapter | CRLF standard | CRLF adapter | Checker exit |
+| --- | --- | --- | --- | --- | --- |
+| `5a53c6174b82d742d8eefc8aadbe571d6d8fb784` | `passed` | `passed` | `failed` | `failed` | 1 |
+| `abfef97b856fa4880691618bf3a07615a8037933` plus checker | `passed` | `passed` | `passed` | `passed` | 0 |
+| Same corrected revision with `pasta --version` commented out | `failed` | `failed` | `failed` | `failed` | 1 |
+| `0.18.5` candidate | `passed` | `passed` | `passed` | `passed` | 0 |
+
+Each passing subprocess ran 12 semantic configuration tests. The historical
+CRLF failures reproduced the original pasta adjacency assertion and
+returned exit 101. The missing-command mutation failed the corrected
+adjacency assertion in every variant and returned exit 101 for each
+subprocess. The checker reported each failure and returned exit 1.
+
+The candidate replay rebuilt the application test harness with each
+template byte variant. SHA-256 checks of all five original templates
+matched before and after the replay. The existing files in `src/` and `tests/` match
+`HEAD`, and the worktree status matched after accounting for the two
+validation documents deliberately edited during the checks.
+`git ls-files --eol templates/*.smlbx` reported `i/lf w/lf` for all
+five templates.
+
+### Acceptance results
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| AC-01 | `inconclusive` | Owner-authorized GitHub rules and test PR verification pending. |
+| AC-02 | `passed` | Updated checklist explicitly covers both Windows native targets, LF/CRLF semantics, and Bugs 0001, 0008, 0009, 0012 and 0015. Historical diff review identified both assertions and the compile-time input boundary. |
+| AC-03 | `passed` | Four successful candidate runs, historical CRLF failure, missing-command negative case, propagated failures and worktree preservation checks above. |
+| AC-04 | `inconclusive` | Linux x86-64 replay step and local command documented. Five native matrix targets remain configured. Workflow execution on the corrected candidate is `not_run`. |
+| AC-05 | `inconclusive` | Agent role instructions updated. Coordinator review and actual launch failure exercise recorded above. Independent reviewer exercise is `not_run` because agent launch failed. |
+| AC-06 | `inconclusive` | Both version entries match, all seven Rust commands and the new replay passed, and byte-exact tests passed. The native matrix on the corrected candidate is `not_run`. |
+
+### Review checklist
+
+| Item | Result | Evidence |
+| --- | --- | --- |
+| Versioning and lifecycle policy | `passed` | Both Cargo entries are `0.18.5`. Production source, templates and revision 7 match the baseline. |
+| Host paths in exact assertions | Not applicable | The change introduces no host path equality assertion, metadata or identity hash. |
+| Line endings and exact text assertions | `passed` | The replay checks LF and CRLF source bytes in both feature configurations. The missing-command mutation fails. Existing byte-exact tests remain present. |
+| Filesystem names and platform capabilities | Not applicable | The change introduces no platform-specific filename fixture or capability policy. |
+| Native test evidence | `not_run` | The native CI matrix on the corrected candidate is pending for all five targets, including both Windows `test-adapter` configurations. Linux x86-64 local results are recorded separately. |
+
+### Rust commands
+
+| Command | Result |
+| --- | --- |
+| `cargo fmt --all -- --check` | `passed` (exit 0) |
+| `cargo clippy --locked --all-targets -- -D warnings` | `passed` (exit 0) |
+| `cargo clippy --locked --features test-adapter --all-targets -- -D warnings` | `passed` (exit 0) |
+| `cargo test --locked --all-targets` | `passed` (exit 0, 171 tests) |
+| `cargo test --locked --features test-adapter --all-targets` | `passed` (exit 0, 257 tests) |
+| `cargo build --locked --release --bin smolsbx` | `passed` (exit 0) |
+| `cargo run --locked --example check_baseline_independence` | `passed` (exit 0, 12 compiled test executables per feature configuration with empty `PATH`) |
+| `cargo run --locked --example check_template_line_endings` | `passed` (exit 0, 48 semantic tests in four runs) |
+
+Both full test suites passed the checker subprocess-failure regression.
+The three agent definition TOML files parsed successfully with Python's
+`tomllib`. `git diff --check` exited 0.
