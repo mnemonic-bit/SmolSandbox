@@ -1,6 +1,6 @@
 # Feature 0023 template release evidence
 
-`src/template_history.rs` records 12 distinct SHA-256 digests for the four
+`src/template_history.rs` records 14 distinct SHA-256 digests for the five
 harnesses. Each verified Linux and macOS release executable embeds LF
 template bytes. Each verified Windows release executable embeds CRLF
 template bytes. Recognition compares the entire file with the current
@@ -95,6 +95,19 @@ bytes. The tests derive the verified CRLF variants by replacing each LF.
 `v0.13.0` and `v0.15.0` published identical Codex bytes for each
 line-ending format.
 
+## v0.18.1 verification
+
+The five [v0.18.1 release assets][v0.18.1] matched their SHA-256 values in
+the [GitHub Releases API response][v0.18.1-api]. Each executable contained
+exactly one line-ending variant of each template from
+`da7f4dea0a94e914e31165090932a0de17cb9864`. Claude, Codex, Hermes, and
+OpenCode matched the existing v0.16.3 digests. T3 Code added two digests.
+
+| Harness | Release targets | Line endings | SHA-256 |
+| --- | --- | --- | --- |
+| `t3code` | Linux x86-64, Linux ARM64, macOS ARM64 | LF | `b9e290ab998d171bd033909ea8721ebf76290eea354587a070e49a25afc72074` |
+| `t3code` | Windows x86-64, Windows ARM64 | CRLF | `b51004cb7efe11a728a2393a5c100ff6ab0c3546d607547e5a8b60c93600f157` |
+
 ## Maintaining the history
 
 When changing a shipped template, retain the outgoing digest for each
@@ -113,3 +126,5 @@ recognizes the current embedded bytes for each harness.
 [v0.15.0]: https://github.com/mnemonic-bit/SmolSandbox/releases/tag/v0.15.0
 [v0.16.0]: https://github.com/mnemonic-bit/SmolSandbox/releases/tag/v0.16.0
 [v0.16.3]: https://github.com/mnemonic-bit/SmolSandbox/releases/tag/v0.16.3
+[v0.18.1]: https://github.com/mnemonic-bit/SmolSandbox/releases/tag/v0.18.1
+[v0.18.1-api]: https://api.github.com/repos/mnemonic-bit/SmolSandbox/releases/tags/v0.18.1
