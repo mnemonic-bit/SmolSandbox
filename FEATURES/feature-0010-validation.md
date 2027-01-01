@@ -1348,3 +1348,77 @@ tree is based on `0d6047f9e9306f2d5c5eabaf55c92bc101b97b8b`.
 | `cargo test --locked --features test-adapter --all-targets` | `passed` (256 tests) |
 | `cargo build --locked --release --bin smolsbx` | `passed` (`smolsbx 0.18.3`) |
 | `cargo run --locked --example check_baseline_independence` | `passed` (11 compiled test executables per configuration with empty `PATH`) |
+
+## Bug 0014 native follow-up and Bug 0015 investigation (2027-01-01)
+
+The Bug 0014 implementation commit `5a53c6174b82d742d8eefc8aadbe571d6d8fb784`
+merged into `develop` at `5a109cb9d7c5f9285d25a8eee48d1c9ab6fb856a` before
+its native PR checks completed. The [PR 49 native matrix](https://github.com/mnemonic-bit/SmolSandbox/actions/runs/53165635992)
+reported failures in the Windows standard test steps. The API identifies
+PR head SHA `5a109cb9d7c5f9285d25a8eee48d1c9ab6fb856a` and the proposed
+merge commit is `7c302c80c1bfbc2d788b7fa92f975844a9588ae8`. Both have the
+same tracked source tree as the implementation commit. The job logs were
+unavailable anonymously, so the exact checkout SHA remains unconfirmed.
+
+| Target | Result | Evidence |
+| --- | --- | --- |
+| Windows x86-64 | `failed` | [Standard test job](https://github.com/mnemonic-bit/SmolSandbox/actions/runs/53165635992/job/164635958010) |
+| Windows ARM64 | `failed` | [Standard test job](https://github.com/mnemonic-bit/SmolSandbox/actions/runs/53165635992/job/164635958038) |
+| Linux x86-64 | `passed` | [Native job](https://github.com/mnemonic-bit/SmolSandbox/actions/runs/53165635992/job/164635957998) |
+| Linux ARM64 | `passed` | [Native job](https://github.com/mnemonic-bit/SmolSandbox/actions/runs/53165635992/job/164635957988) |
+| macOS ARM64 | `inconclusive` | [Native job](https://github.com/mnemonic-bit/SmolSandbox/actions/runs/53165635992/job/164635957962) was still running when inspected. |
+| Windows x86-64 and ARM64, `test-adapter` | `not_run` | In both jobs the preceding standard test failed. |
+
+[Bug 0015](../BUGS/bug-0015-windows-t3code-provisioning-assertion-crlf.md)
+records the assertion defect. The focused T3 Code test reproduced the exact
+reported failure with CRLF template bytes in a disposable Linux source copy
+and passed with LF. Both candidate line-based assertions passed with CRLF
+and LF in the focused experiment. No software correction has been committed
+as part of the investigation. Earlier local Bug 0014 results remain valid
+for their LF checkout. Native validation of a correction and real SmolVM
+guest acceptance remain pending. See the [agentic validation improvement
+proposal](../RESEARCH/2027-01-01-agentic-validation-improvements-bug-0015.md).
+
+## Bug 0015 correction validation (2027-01-01)
+
+Version `0.18.4` compares exact logical lines in the T3 Code nonroot smoke
+command. The provisioning test checks the embedded template and LF, CRLF,
+and mixed line-ending variants. Both Cargo entries advance to `0.18.4`.
+The machine-creation revision remains `7`. The diff changes only the test
+module in `src/config.rs` and the Cargo version entries.
+
+Checks ran on Linux x86-64 with Rust and Cargo `1.100.0`. The tested working
+tree is based on `5a109cb9d7c5f9285d25a8eee48d1c9ab6fb856a`.
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| AC-01 | `passed` | The expanded focused test reproduced the original pasta assertion failure (exit 101) before the correction. After the correction, the focused test passed with LF, CRLF and mixed template bytes, with and without `test-adapter`. The CRLF and mixed embedded variants were compiled in a disposable source copy. A temporary mutation test exercised removal and alteration of each of the three required nonroot commands, for all three line-ending variants in both feature configurations. All 36 mutations triggered the expected assertion. |
+| AC-02 | `passed` | The `0.18.4` debug executable generated the exact current template bytes, adopted the LF and CRLF stock v0.18.2 definitions, and refused customized copies while preserving their bytes. Both full Rust suites passed the template history, adoption and identity tests. |
+| AC-03 | `passed` | Both Cargo version entries are `0.18.4`; all seven Rust commands below exited 0. |
+| AC-04 | `not_run` | The corrected source remains in the local working tree. Native CI on the corrected proposed merge SHA remains pending. No corrected run or SHA is available for Linux ARM64, macOS ARM64, Windows x86-64 or Windows ARM64, including both Windows `test-adapter` checks. |
+| AC-05 | `passed` | The pending Bug 0014 guest checks are recorded separately below. |
+
+| Rust command | Result |
+| --- | --- |
+| `cargo fmt --all -- --check` | `passed` (exit 0) |
+| `cargo clippy --locked --all-targets -- -D warnings` | `passed` (exit 0) |
+| `cargo clippy --locked --features test-adapter --all-targets -- -D warnings` | `passed` (exit 0) |
+| `cargo test --locked --all-targets` | `passed` (170 tests) |
+| `cargo test --locked --features test-adapter --all-targets` | `passed` (256 tests) |
+| `cargo build --locked --release --bin smolsbx` | `passed` (`smolsbx 0.18.4`) |
+| `cargo run --locked --example check_baseline_independence` | `passed` (11 compiled test executables per configuration with empty `PATH`) |
+
+| Review checklist item | Result | Evidence |
+| --- | --- | --- |
+| Versioning and lifecycle policy | `passed` | Both version entries match. The test-only source change leaves the provisioning templates, identity logic and machine-creation policy at their existing revisions. |
+| Host paths in exact assertions | Not applicable | The comparisons concern guest provisioning command lines. |
+| Native test evidence | `not_run` | Linux x86-64 local checks passed. Native CI evidence for the corrected proposed merge SHA is pending, as recorded under AC-04. |
+
+The requested implementation and review agent launches failed with a
+collaboration database error. The implementing agent performed the source
+review and local checks directly. Independent agent review remains pending.
+
+The Bug 0014 real SmolVM guest checks remain `not_run`. The environment has
+no SmolVM executable or `/dev/kvm`. Fresh provisioning, both nested Podman
+smoke commands, T3 Code pairing, browser terminal container networking,
+and Compose service-name DNS remain pending.
