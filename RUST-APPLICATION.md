@@ -953,7 +953,10 @@ The repository owner configures GitHub rules before enabling publication:
    users can merge.
 3. After the check appears, require the exact check `Native validation` for
    `main` and `develop` instead of requiring individual matrix jobs. Select
-   GitHub Actions as the expected source.
+   GitHub Actions as the expected source. Require an up-to-date candidate
+   through strict status checks or an equivalent merge queue. Verify that
+   bypass permissions do not permit routine integration while native
+   validation is pending, failed, or cancelled.
 4. After the first metadata check appears, require the exact check
    `Release version eligibility` in a ruleset targeting only `main`. Select
    GitHub Actions as the expected source. Keep bypass permissions empty.

@@ -504,11 +504,17 @@ mod tests {
     }
     #[test]
     fn t3code_template_has_pinned_runtime_and_managed_policy() {
-        let definition = Definition::parse(
-            PathBuf::from("t3code.smlbx"),
-            Profile::T3Code.template().as_bytes().to_vec(),
-        )
-        .unwrap();
+        let lf = Profile::T3Code.template().replace("\r\n", "\n");
+        let crlf = lf.replace('\n', "\r\n");
+        let mixed = lf.replace("  command -v pasta\n", "  command -v pasta\r\n");
+        for template in [Profile::T3Code.template(), &lf, &crlf, &mixed] {
+            assert_t3code_template_has_pinned_runtime_and_managed_policy(template);
+        }
+    }
+
+    fn assert_t3code_template_has_pinned_runtime_and_managed_policy(template: &str) {
+        let definition =
+            Definition::parse(PathBuf::from("t3code.smlbx"), template.as_bytes().to_vec()).unwrap();
         assert_eq!(definition.profile, Profile::T3Code);
         assert!(definition
             .allow_hosts
@@ -516,7 +522,7 @@ mod tests {
         assert!(definition
             .allow_hosts
             .contains(&"release-assets.githubusercontent.com".to_owned()));
-        let document: toml::Value = toml::from_str(Profile::T3Code.template()).unwrap();
+        let document: toml::Value = toml::from_str(template).unwrap();
         let init = document["dev"]["init"]
             .as_array()
             .unwrap()
@@ -551,6 +557,24 @@ mod tests {
             .find_map(|line| line.strip_prefix("export PATH="))
             .unwrap();
         assert!(path.split(':').any(|directory| directory == "/usr/sbin"));
+        let package_install = init
+            .lines()
+            .find(|line| line.contains("apt-get install -y --no-install-recommends"))
+            .unwrap();
+        assert!(package_install
+            .split_whitespace()
+            .any(|package| package == "passt"));
+        let nonroot_smoke = init
+            .split_once("runuser -u smolsbx -- env PATH=")
+            .unwrap()
+            .1;
+        let smoke_lines: Vec<_> = nonroot_smoke.lines().collect();
+        assert!(smoke_lines
+            .windows(2)
+            .any(|lines| lines == ["  command -v pasta", "  pasta --version"]));
+        assert!(smoke_lines.contains(
+            &"  docker run --rm docker.io/library/alpine echo nested-podman-via-docker-ok"
+        ));
         assert!(Profile::T3Code.login().is_none());
     }
 
