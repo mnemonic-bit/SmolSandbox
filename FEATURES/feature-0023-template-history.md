@@ -108,6 +108,20 @@ OpenCode matched the existing v0.16.3 digests. T3 Code added two digests.
 | `t3code` | Linux x86-64, Linux ARM64, macOS ARM64 | LF | `b9e290ab998d171bd033909ea8721ebf76290eea354587a070e49a25afc72074` |
 | `t3code` | Windows x86-64, Windows ARM64 | CRLF | `b51004cb7efe11a728a2393a5c100ff6ab0c3546d607547e5a8b60c93600f157` |
 
+## v0.18.2 T3 Code verification
+
+For Bug 0014, the five v0.18.2 ZIP assets were downloaded from the
+[v0.18.2 release](https://github.com/mnemonic-bit/SmolSandbox/releases/tag/v0.18.2).
+Each ZIP matched its SHA-256 from the
+[GitHub Releases API](https://api.github.com/repos/mnemonic-bit/SmolSandbox/releases/tags/v0.18.2).
+Each executable contained exactly one line-ending variant of the T3 Code
+template from `241285dc59ea7d56c43b16f990f4f08cd8ddf143`.
+
+| Harness | Release targets | Line endings | SHA-256 |
+| --- | --- | --- | --- |
+| `t3code` | Linux x86-64, Linux ARM64, macOS ARM64 | LF | `a5d30852dfd0b5a5d77a2876619af889a99a0be717d5bfd260cba9f5121ef69b` |
+| `t3code` | Windows x86-64, Windows ARM64 | CRLF | `37c5c99468fd4a7f17be91e4ccfae7cffb2dd2378b631099709a201bb939fb19` |
+
 ## Maintaining the history
 
 When changing a shipped template, retain the outgoing digest for each
